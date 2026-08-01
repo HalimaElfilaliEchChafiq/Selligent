@@ -6,4 +6,6 @@ allowBuilds:
   '@scarf/scarf': false
   bcrypt: true
   msgpackr-extract: true
+  sharp: true
   unrs-resolver: true
+strictDepBuilds: false
