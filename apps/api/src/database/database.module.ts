@@ -19,6 +19,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
         password: config.get<string>('database.password'),
         database: config.get<string>('database.name'),
         autoLoadEntities: true,
+        entities: [__dirname + '/../**/*.entity{.ts,.js}'],
         synchronize: config.get<boolean>('database.synchronize', false),
         logging: config.get<boolean>('database.logging', false),
         ssl:

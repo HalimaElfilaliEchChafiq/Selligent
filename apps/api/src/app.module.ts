@@ -9,6 +9,7 @@ import {
   RequestMethod,
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ClsModule } from 'nestjs-cls';
 import { ThrottlerModule } from '@nestjs/throttler';
 
 // Config
@@ -77,6 +78,16 @@ import { AdminModule } from './modules/admin/admin.module';
       { name: 'medium', ttl: 10000, limit: 100 },
       { name: 'long', ttl: 60000, limit: 1000 },
     ]),
+
+    // ── Continuation-Local Storage (tenant context propagation) ─────────────
+    ClsModule.forRoot({
+      global: true,
+      middleware: {
+        // We mount the CLS context manually in TenantResolverMiddleware
+        // so we have full control over when tenantId is set.
+        mount: false,
+      },
+    }),
 
     // ── Infrastructure ─────────────────────────────────────────────────────
     DatabaseModule,
