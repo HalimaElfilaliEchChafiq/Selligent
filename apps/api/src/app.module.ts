@@ -1,6 +1,10 @@
 /**
  * Root application module.
  * Imports all feature modules and applies global middleware.
+ *
+ * Global guards are registered here via APP_GUARD (DI-aware, runs on every route):
+ *  - JwtAuthGuard:      Requires valid JWT unless route is marked @Public()
+ *  - PermissionsGuard:  Checks @Permissions() metadata against user's role permissions
  */
 import {
   MiddlewareConsumer,
@@ -8,6 +12,7 @@ import {
   NestModule,
   RequestMethod,
 } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ClsModule } from 'nestjs-cls';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -28,6 +33,10 @@ import { JobsModule } from './jobs/jobs.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { TenantResolverMiddleware } from './common/middleware/tenant-resolver.middleware';
+
+// Global guards
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 
 // Core modules
 import { HealthModule } from './modules/health/health.module';
@@ -120,6 +129,13 @@ import { AdminModule } from './modules/admin/admin.module';
     WebhooksModule,
     StorageModule,
     AdminModule,
+  ],
+  providers: [
+    // ── Global guards (DI-aware — run on every route after middleware) ────────
+    // Order matters: JwtAuthGuard runs first to populate request.user,
+    // then PermissionsGuard checks the resolved permissions.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule implements NestModule {
