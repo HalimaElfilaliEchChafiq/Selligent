@@ -43,23 +43,29 @@ const apiBase = scriptEl?.dataset.apiBase || 'https://api.selligent.io';
 if (!apiKey) {
   console.warn('[Selligent] No data-api-key found on script tag. Widget will not load.');
 } else {
-  init();
+  // Ensure document.body exists (async scripts may fire before DOM is ready)
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => init());
+  } else {
+    init();
+  }
 }
 
 // ── Main initialization ──────────────────────────────────────────────────────
 
 async function init(): Promise<void> {
-  // Create Shadow DOM host — appended to body, completely isolated
+  // Create Shadow DOM host — full viewport overlay, but pointer-events: none
+  // so it does not block page interactions. The actual launcher and chat window
+  // re-enable pointer-events on themselves.
   const host = document.createElement('div');
   host.id = 'selligent-widget-root';
   host.style.cssText =
-    'position:fixed;z-index:999999;top:0;left:0;width:0;height:0;pointer-events:none;';
+    'position:fixed;z-index:999999;top:0;left:0;width:100%;height:100%;pointer-events:none;';
   document.body.appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'closed' });
 
-  // Inject styles into shadow root with a temporary placeholder color
-  // (real primaryColor comes from /init response)
+  // Inject placeholder styles immediately so the launcher renders at once
   const styleEl = document.createElement('style');
   styleEl.textContent = getStyles('#6366f1');
   shadow.appendChild(styleEl);
@@ -69,44 +75,90 @@ async function init(): Promise<void> {
   container.style.cssText = 'pointer-events:auto;';
   shadow.appendChild(container);
 
-  // Track impression immediately (before auth)
+  // ── Default config — shown while auth is in-flight ───────────────────────
+  const defaultConfig = {
+    greeting: '👋 Hi! How can we help you today?',
+    agentName: 'Selligent AI',
+    primaryColor: '#6366f1',
+    position,
+    logoUrl: null,
+    avatarUrl: null,
+    inputPlaceholder: 'Type your message…',
+    theme: 'auto',
+  };
+
+  // Render the launcher button immediately with default config
+  // (user sees the bubble right away; auth happens in the background)
+  interface WidgetDisplayConfig {
+    greeting: string;
+    agentName: string;
+    primaryColor: string;
+    position: string;
+    logoUrl: string | null;
+    avatarUrl: string | null;
+    inputPlaceholder: string;
+    theme: string;
+  }
+  let connection: WidgetConnection | null = null;
+  let activeConfig: WidgetDisplayConfig = { ...defaultConfig };
+
+  function renderApp(
+    conn: WidgetConnection | null,
+    cfg: WidgetDisplayConfig,
+    convId: string | null,
+    reqConv: (() => Promise<string>) | null,
+    errorMsg?: string,
+  ) {
+    render(
+      h(ChatWindow, {
+        connection: conn,
+        config: cfg,
+        conversationId: convId,
+        onRequestConversation:
+          reqConv ?? (() => Promise.reject(new Error(errorMsg ?? 'Widget not initialized'))),
+      }),
+      container,
+    );
+  }
+
+  // Initial render — launcher is visible, chat will show error if opened before auth
+  renderApp(null, activeConfig, null, null, 'Connecting to Selligent…');
+
+  // Track impression
   initAnalytics(apiBase, '');
   trackImpression();
 
-  // ── Authenticate ─────────────────────────────────────────────────────────
+  // ── Authenticate in background ───────────────────────────────────────────
   let widgetToken: string;
   let visitorId: string;
-  let config: Awaited<ReturnType<typeof initWidget>>['config'];
 
   try {
     const result = await initWidget(apiKey, apiBase);
     widgetToken = result.token;
     visitorId = result.visitorId;
-    config = result.config;
+    activeConfig = { ...result.config, position };
 
-    // Re-initialize analytics now that we have the visitor ID
+    // Update styles with tenant's real primary color
+    styleEl.textContent = getStyles(activeConfig.primaryColor);
     initAnalytics(apiBase, visitorId);
-
-    // Update styles with the real primary color from tenant config
-    styleEl.textContent = getStyles(config.primaryColor);
   } catch (err: unknown) {
     console.warn('[Selligent] Widget initialization failed:', (err as Error).message);
+    // Re-render with error state — launcher stays visible, chat shows error
+    renderApp(null, activeConfig, null, null, 'Unable to connect. Please try again later.');
     return;
   }
 
   // ── WebSocket connection ─────────────────────────────────────────────────
-  const connection = new WidgetConnection(apiBase, widgetToken);
+  connection = new WidgetConnection(apiBase, widgetToken);
 
   try {
     await connection.connect();
   } catch (err: unknown) {
     console.warn('[Selligent] WebSocket connection failed:', (err as Error).message);
-    // Render widget in offline mode — users can still see the chat but won't connect
   }
 
   // ── Create a new conversation via REST ───────────────────────────────────
   async function requestNewConversation(): Promise<string> {
-    // For widget visitors, create an anonymous prospect + conversation via REST
     const resp = await fetch(`${apiBase}/api/v1/widget/conversation`, {
       method: 'POST',
       headers: {
@@ -124,14 +176,6 @@ async function init(): Promise<void> {
     return data.conversationId;
   }
 
-  // ── Render Preact app ─────────────────────────────────────────────────────
-  render(
-    h(ChatWindow, {
-      connection: connection.isConnected ? connection : null,
-      config: { ...config, position },
-      conversationId: null,
-      onRequestConversation: requestNewConversation,
-    }),
-    container,
-  );
+  // ── Final render with real connection + config ────────────────────────────
+  renderApp(connection.isConnected ? connection : null, activeConfig, null, requestNewConversation);
 }

@@ -5,6 +5,8 @@
 export function getStyles(primaryColor: string): string {
   return `
     :host {
+      all: initial;
+      display: block;
       --slg-primary: ${primaryColor};
       --slg-primary-dark: color-mix(in srgb, ${primaryColor} 80%, black);
       --slg-bg: #ffffff;
@@ -21,8 +23,6 @@ export function getStyles(primaryColor: string): string {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       font-size: 14px;
       line-height: 1.5;
-      all: initial;
-      display: block;
     }
 
     @media (prefers-color-scheme: dark) {
