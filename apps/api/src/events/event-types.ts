@@ -34,6 +34,13 @@ export const EventTypes = {
   PROSPECT: {
     CREATED: 'prospect.created',
     UPDATED: 'prospect.updated',
+    DELETED: 'prospect.deleted',
+    ASSIGNED: 'prospect.assigned',
+    NOTE_ADDED: 'prospect.note.added',
+    MERGED: 'prospect.merged',
+    ANONYMIZED: 'prospect.anonymized',
+    SCORE_UPDATED: 'prospect.score.updated',
+    IMPORTED: 'prospect.imported',
     QUALIFIED: 'prospect.qualified',
     CONVERTED: 'prospect.converted',
     ENRICHED: 'prospect.enriched',

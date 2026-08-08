@@ -138,9 +138,9 @@ export class TenantsService {
     const tenant = await this.findById(id);
 
     tenant.settings = this.deepMerge(
-      tenant.settings as Record<string, unknown>,
+      tenant.settings,
       settings as Record<string, unknown>,
-    ) as TenantSettings;
+    );
 
     const updated = await this.tenantRepository.save(tenant);
     this.logger.log(`Tenant ${id} settings updated`);

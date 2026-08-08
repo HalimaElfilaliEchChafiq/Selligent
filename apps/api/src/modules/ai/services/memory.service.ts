@@ -67,7 +67,7 @@ export class MemoryService {
     const chronological = messages.reverse();
 
     const history: ChatMessage[] = chronological.map((m) => ({
-      role: m.role as 'user' | 'assistant' | 'system',
+      role: m.role,
       content: m.content,
     }));
 

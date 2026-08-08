@@ -49,9 +49,9 @@ import { MessageRole } from './entities/message.entity';
 // NestJS WebSocket socket type. Using `any` avoids the socket.io direct import
 // which requires a separate tsconfig resolution step. The runtime type is the
 // standard socket.io Socket object — all methods (join, leave, emit, to) work.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 type WsClient = any;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 type WsServer = any;
 
 interface SocketUser {

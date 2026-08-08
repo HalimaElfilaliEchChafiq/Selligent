@@ -381,7 +381,7 @@ export class AuthService {
       });
     }
 
-    const user = storedToken.user as User;
+    const user = storedToken.user;
 
     if (user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException({

@@ -134,10 +134,8 @@ export class ClaudeProvider implements AiProvider {
 
         if (
           event.type === 'content_block_stop' &&
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (event as any).content_block?.type === 'tool_use'
         ) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const block = (event as any).content_block as {
             id: string;
             name: string;

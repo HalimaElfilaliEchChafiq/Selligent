@@ -100,7 +100,7 @@ export class OpenAiProvider implements AiProvider {
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
       { role: 'system', content: params.systemPrompt },
       ...params.messages.map((m) => ({
-        role: m.role as 'user' | 'assistant' | 'system',
+        role: m.role,
         content: m.content,
       })),
     ];
@@ -217,7 +217,7 @@ export class OpenAiProvider implements AiProvider {
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
       { role: 'system', content: params.systemPrompt },
       ...params.messages.map((m) => ({
-        role: m.role as 'user' | 'assistant' | 'system',
+        role: m.role,
         content: m.content,
       })),
     ];
