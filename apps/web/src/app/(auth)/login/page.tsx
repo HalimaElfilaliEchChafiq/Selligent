@@ -32,22 +32,25 @@ export default function LoginPage() {
     setServerError(null);
     try {
       const res = await apiClient.post<{
-        accessToken: string;
-        expiresIn: number;
-        user: {
-          id: string;
-          email: string;
-          firstName: string;
-          lastName: string;
-          role: string;
-          tenantId: string;
+        success: boolean;
+        data: {
+          accessToken: string;
+          expiresIn: number;
+          user: {
+            id: string;
+            email: string;
+            firstName: string;
+            lastName: string;
+            role: string;
+            tenantId: string;
+          };
         };
       }>('/auth/login', {
         email: data.email,
         password: data.password,
       });
 
-      const { accessToken, expiresIn, user } = res.data;
+      const { accessToken, expiresIn, user } = res.data.data;
 
       login(
         {
