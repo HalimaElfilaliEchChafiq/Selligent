@@ -21,9 +21,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { And, Between, LessThan, MoreThan, Repository } from 'typeorm';
+import { Between, LessThan, MoreThan, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import * as nodemailer from 'nodemailer';
 import {
   Appointment,
@@ -719,7 +719,6 @@ export class AppointmentsService {
   async sendReminders(): Promise<void> {
     const now = new Date();
     const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const in1h = new Date(now.getTime() + 60 * 60 * 1000);
 
     // Find scheduled appointments in the next 24h window that haven't had reminders sent
     const upcoming = await this.appointmentRepository.find({
