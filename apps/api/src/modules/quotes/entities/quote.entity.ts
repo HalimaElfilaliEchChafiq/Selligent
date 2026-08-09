@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   CreateDateColumn,
   UpdateDateColumn,
+  DeleteDateColumn,
 } from 'typeorm';
 import { Prospect } from '../../prospects/entities/prospect.entity';
 import { User } from '../../users/entities/user.entity';
@@ -149,6 +150,9 @@ export class Quote {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt!: Date | null;
 
   @ManyToOne(() => Prospect, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'prospect_id' })
