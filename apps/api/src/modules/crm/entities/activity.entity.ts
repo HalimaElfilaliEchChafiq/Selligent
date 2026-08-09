@@ -2,6 +2,7 @@ import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Prospect } from '../../prospects/entities/prospect.entity';
 import { User } from '../../users/entities/user.entity';
+import { Opportunity } from './opportunity.entity';
 
 export enum ActivityType {
   CALL = 'call',
@@ -32,6 +33,10 @@ export class Activity extends BaseEntity {
   @Column({ name: 'prospect_id', type: 'uuid', nullable: true })
   @Index('idx_activities_prospect_id_fk')
   prospectId!: string | null;
+
+  @Column({ name: 'opportunity_id', type: 'uuid', nullable: true })
+  @Index('idx_activities_opportunity_id_fk')
+  opportunityId!: string | null;
 
   @Column({ name: 'user_id', type: 'uuid', nullable: true })
   @Index('idx_activities_user_id_fk')
@@ -66,6 +71,10 @@ export class Activity extends BaseEntity {
   @ManyToOne(() => Prospect, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'prospect_id' })
   prospect!: Prospect | null;
+
+  @ManyToOne(() => Opportunity, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'opportunity_id' })
+  opportunity!: Opportunity | null;
 
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'user_id' })

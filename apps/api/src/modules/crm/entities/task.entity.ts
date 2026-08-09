@@ -1,7 +1,15 @@
-import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  ManyToOne,
+  JoinColumn,
+  AfterLoad,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Prospect } from '../../prospects/entities/prospect.entity';
 import { User } from '../../users/entities/user.entity';
+import { Opportunity } from './opportunity.entity';
 
 export enum TaskStatus {
   TODO = 'todo',
@@ -27,6 +35,10 @@ export class Task extends BaseEntity {
   @Column({ name: 'prospect_id', type: 'uuid', nullable: true })
   @Index('idx_tasks_prospect_id_fk')
   prospectId!: string | null;
+
+  @Column({ name: 'opportunity_id', type: 'uuid', nullable: true })
+  @Index('idx_tasks_opportunity_id_fk')
+  opportunityId!: string | null;
 
   @Column({ name: 'assigned_to_id', type: 'uuid', nullable: true })
   @Index('idx_tasks_assigned_to_id_fk')
@@ -67,9 +79,28 @@ export class Task extends BaseEntity {
   @Column({ name: 'metadata', type: 'jsonb', default: {} })
   metadata!: Record<string, unknown>;
 
+  /**
+   * Virtual field — not persisted to the database.
+   * Set by the @AfterLoad hook so callers always get the current overdue status.
+   */
+  isOverdue!: boolean;
+
+  @AfterLoad()
+  setIsOverdue(): void {
+    this.isOverdue =
+      this.dueDate !== null &&
+      new Date(this.dueDate) < new Date() &&
+      this.status !== TaskStatus.DONE &&
+      this.status !== TaskStatus.CANCELLED;
+  }
+
   @ManyToOne(() => Prospect, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'prospect_id' })
   prospect!: Prospect | null;
+
+  @ManyToOne(() => Opportunity, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'opportunity_id' })
+  opportunity!: Opportunity | null;
 
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'assigned_to_id' })
