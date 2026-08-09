@@ -3,7 +3,8 @@ import { useAuthStore } from '@/stores/auth.store';
 
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:3001';
 
-export type SocketNamespace = '/conversations' | '/notifications' | '/pipeline' | '/presence';
+export type SocketNamespace =
+  '/conversations' | '/notifications' | '/pipeline' | '/presence' | '/analytics';
 
 // Cache active socket instances by namespace
 const socketCache = new Map<string, Socket>();
