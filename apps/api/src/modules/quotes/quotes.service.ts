@@ -366,7 +366,7 @@ export class QuotesService {
         quote.discountAmount = dto.discountAmount;
       if (dto.validUntil !== undefined)
         quote.validUntil = new Date(dto.validUntil);
-      if (dto.metadata) quote.metadata = dto.metadata as QuoteMetadata;
+      if (dto.metadata) quote.metadata = dto.metadata;
       Object.assign(quote, totals);
       await this.quoteRepository.save(quote);
     } else {
@@ -378,7 +378,7 @@ export class QuotesService {
         quote.discountAmount = dto.discountAmount;
       if (dto.validUntil !== undefined)
         quote.validUntil = new Date(dto.validUntil);
-      if (dto.metadata) quote.metadata = dto.metadata as QuoteMetadata;
+      if (dto.metadata) quote.metadata = dto.metadata;
       await this.quoteRepository.save(quote);
     }
 
