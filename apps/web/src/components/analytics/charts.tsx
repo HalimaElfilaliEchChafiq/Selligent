@@ -20,7 +20,6 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { cn } from '@/lib/utils';
 
 // ─── Shared theme ─────────────────────────────────────────────────────────────
 

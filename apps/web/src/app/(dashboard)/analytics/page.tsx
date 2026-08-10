@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useDashboard, useMetricHistory } from '@/hooks/use-analytics';
 import {
   exportAnalytics,
@@ -36,7 +35,6 @@ export default function AnalyticsPage() {
   const { data: visitorHistory } = useMetricHistory('visitors_count', 'day');
   const { data: conversationHistory } = useMetricHistory('conversations_count', 'day');
   const { data: revenueHistory } = useMetricHistory('revenue_total', 'day');
-  const { data: prospectHistory } = useMetricHistory('prospects_count', 'day');
 
   const handlePeriodChange = useCallback((p: DashboardPeriod, from?: string, to?: string) => {
     setPeriod(p);
