@@ -37,7 +37,7 @@ async function bootstrap() {
     ],
   });
 
-  const app = await NestFactory.create(AppModule, { logger });
+  const app = await NestFactory.create(AppModule, { logger, rawBody: true });
 
   // --- Security & compression middleware ---
   app.use(helmet());
@@ -86,10 +86,23 @@ async function bootstrap() {
       'accessToken',
     )
     .addCookieAuth('refreshToken')
+    .addApiKey(
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: 'x-api-key',
+        description:
+          'API key for machine-to-machine access (format: sk_live_...)',
+      },
+      'apiKey',
+    )
     .addTag('Health', 'Service health checks')
     .addTag('Auth', 'Authentication & authorization')
     .addTag('Tenants', 'Tenant management')
     .addTag('Users', 'User management')
+    .addTag('API Keys', 'Manage tenant API keys for programmatic access')
+    .addTag('Webhooks', 'Webhook endpoint registration and management')
+    .addTag('Webhook Deliveries', 'Delivery logs and retry status')
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
