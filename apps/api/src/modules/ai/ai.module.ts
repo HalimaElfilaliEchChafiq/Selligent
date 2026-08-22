@@ -65,6 +65,6 @@ import { AiService } from './ai.service';
     // ── Main orchestration ────────────────────────────────────────────────
     AiService,
   ],
-  exports: [AiService],
+  exports: [AiService, ModelRouterService],
 })
 export class AiModule {}

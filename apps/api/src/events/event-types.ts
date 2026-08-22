@@ -88,5 +88,37 @@ export const EventTypes = {
   NOTIFICATION: {
     SENT: 'notification.sent',
     FAILED: 'notification.failed',
+    READ: 'notification.read',
+  },
+
+  // ─── Quote ──────────────────────────────────────────────────────────────
+  QUOTE: {
+    CREATED: 'quote.created',
+    ACCEPTED: 'quote.accepted',
+    REJECTED: 'quote.rejected',
+  },
+
+  // ─── Task ───────────────────────────────────────────────────────────────
+  TASK: {
+    DUE_SOON: 'task.due_soon',
+  },
+
+  // ─── Calendar ───────────────────────────────────────────────────────────
+  CALENDAR: {
+    APPOINTMENT_REMINDER: 'calendar.appointment.reminder',
+  },
+
+  // ─── Email ──────────────────────────────────────────────────────────────
+  EMAIL: {
+    SENT: 'email.sent',
+    DELIVERED: 'email.delivered',
+    OPENED: 'email.opened',
+    CLICKED: 'email.clicked',
+    BOUNCED: 'email.bounced',
+    COMPLAINED: 'email.complained',
+    UNSUBSCRIBED: 'email.unsubscribed',
+    SEQUENCE_ENROLLED: 'email.sequence.enrolled',
+    SEQUENCE_COMPLETED: 'email.sequence.completed',
+    AI_REPLY_GENERATED: 'email.ai_reply.generated',
   },
 } as const;
