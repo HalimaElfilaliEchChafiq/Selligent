@@ -92,4 +92,54 @@ export class EmailService implements OnModuleInit {
       this.logger.error(`Failed to send invitation email to ${to}`, err);
     }
   }
+
+  /**
+   * Send a notification email.
+   * Used by the notifications module to deliver notification content via email.
+   *
+   * @param to        Recipient email address
+   * @param subject   Email subject line
+   * @param body      Plain-text notification body
+   * @param actionUrl Optional deep-link URL to the relevant resource
+   */
+  async sendNotification(
+    to: string,
+    subject: string,
+    body: string,
+    actionUrl?: string,
+  ): Promise<void> {
+    const from =
+      this.configService.get<string>('SMTP_FROM') ?? 'noreply@selligent.local';
+
+    const actionHtml = actionUrl
+      ? `<p style="margin-top:16px"><a href="${actionUrl}" style="display:inline-block;padding:10px 20px;background-color:#4f46e5;color:#fff;text-decoration:none;border-radius:6px">View Details</a></p>`
+      : '';
+
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px">
+        <h2 style="color:#1f2937;margin-bottom:8px">${subject}</h2>
+        <p style="color:#374151;line-height:1.6">${body}</p>
+        ${actionHtml}
+        <hr style="margin-top:24px;border:none;border-top:1px solid #e5e7eb" />
+        <p style="color:#9ca3af;font-size:12px">This is an automated notification from Selligent.</p>
+      </div>
+    `;
+
+    try {
+      const info = await this.transporter.sendMail({
+        from: `"Selligent" <${from}>`,
+        to,
+        subject,
+        text: body + (actionUrl ? `\n\nView details: ${actionUrl}` : ''),
+        html,
+      });
+
+      this.logger.log(
+        `Notification email sent to ${to} — messageId: ${info.messageId}`,
+      );
+    } catch (err) {
+      this.logger.error(`Failed to send notification email to ${to}`, err);
+      throw err;
+    }
+  }
 }
