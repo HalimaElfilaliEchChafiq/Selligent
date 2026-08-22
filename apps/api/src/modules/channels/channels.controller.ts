@@ -184,7 +184,9 @@ export class ChannelsController {
     return {
       channels: Object.values(ChannelType).map((c) => ({
         channel: c,
-        status: [ChannelType.EMAIL].includes(c) ? 'active' : 'placeholder',
+        status: [ChannelType.EMAIL, ChannelType.WHATSAPP].includes(c)
+          ? 'active'
+          : 'placeholder',
       })),
     };
   }

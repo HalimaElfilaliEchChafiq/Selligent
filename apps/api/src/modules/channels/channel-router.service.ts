@@ -13,7 +13,7 @@
  *
  * Supported channels:
  *  ✅ email           — EmailChannelHandler
- *  🔲 whatsapp        — WhatsAppChannelHandler (placeholder)
+ *  ✅ whatsapp        — WhatsAppChannelHandler (Meta Cloud API)
  *  🔲 facebook        — FacebookChannelHandler (placeholder)
  *  🔲 telegram        — TelegramChannelHandler (placeholder)
  *  🔲 sms             — SmsChannelHandler (placeholder)
@@ -42,6 +42,7 @@ import type {
 } from './interfaces/channel-handler.interface';
 import { ChannelType } from './interfaces/channel-handler.interface';
 import { EmailChannelHandler } from './email/email-channel.handler';
+import { WhatsAppChannelHandler } from './whatsapp/whatsapp-channel.handler';
 
 // ─── Events ───────────────────────────────────────────────────────────────────
 
@@ -93,14 +94,15 @@ export class ChannelRouterService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
     private readonly emailHandler: EmailChannelHandler,
+    private readonly whatsappHandler: WhatsAppChannelHandler,
   ) {}
 
   onModuleInit(): void {
     // Register all live handlers
     this.registerHandler(this.emailHandler);
+    this.registerHandler(this.whatsappHandler);
 
     // Future: uncomment as channels are implemented
-    // this.registerHandler(this.whatsappHandler);
     // this.registerHandler(this.facebookHandler);
     // this.registerHandler(this.telegramHandler);
     // this.registerHandler(this.smsHandler);
@@ -283,6 +285,15 @@ export class ChannelRouterService implements OnModuleInit {
       }
     }
 
+    // WhatsApp: match by phone number ID in tenant metadata
+    if (inbound.channel === ChannelType.WHATSAPP && inbound.to) {
+      const byPhone = (await this.dataSource.query(
+        `SELECT id FROM tenants WHERE metadata->>'whatsappPhoneNumberId' = $1 AND deleted_at IS NULL LIMIT 1`,
+        [inbound.to],
+      )) as Array<{ id: string }>;
+      if (byPhone[0]) return byPhone[0].id;
+    }
+
     // Default fallback — use first active tenant (dev/single-tenant mode)
     const fallback = (await this.dataSource.query(
       `SELECT id FROM tenants WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`,
@@ -304,6 +315,15 @@ export class ChannelRouterService implements OnModuleInit {
         [tenantId, inbound.from],
       )) as Array<{ id: string }>;
       if (existing[0]) return existing[0].id;
+    }
+
+    // WhatsApp: try phone number lookup
+    if (inbound.channel === ChannelType.WHATSAPP && inbound.from) {
+      const byPhone = (await this.dataSource.query(
+        `SELECT id FROM prospects WHERE tenant_id = $1 AND (phone = $2 OR metadata->>'whatsappPhone' = $2) AND deleted_at IS NULL LIMIT 1`,
+        [tenantId, inbound.from],
+      )) as Array<{ id: string }>;
+      if (byPhone[0]) return byPhone[0].id;
     }
 
     // Try external channel ID lookup

@@ -19,42 +19,12 @@ function notImplemented(channel: string): never {
 }
 
 // ─── WhatsApp Business API ───────────────────────────────────────────────────
-
-/**
- * WhatsApp Business API channel handler (placeholder).
- *
- * When implementing:
- *  - Register a Meta Cloud API app at developers.facebook.com
- *  - Use @facebookarchive/whatsapp-business SDK or direct Graph API calls
- *  - Verify webhook with X-Hub-Signature-256 (SHA256 HMAC of raw body)
- *  - Send messages via POST /v17.0/{phone-number-id}/messages
- *  - Handle different message types: text, image, document, audio
- *
- * Env vars needed:
- *   WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_WEBHOOK_SECRET
- */
-@Injectable()
-export class WhatsAppChannelHandler implements ChannelHandler {
-  readonly channelType = ChannelType.WHATSAPP;
-
-  async parseInbound(
-    rawPayload: Record<string, unknown>,
-  ): Promise<InboundMessage | null> {
-    // TODO: Parse Meta Cloud API webhook payload
-    // Shape: { object: 'whatsapp_business_account', entry: [{ changes: [{ value: { messages: [] } }] }] }
-    notImplemented('WhatsApp');
-  }
-
-  async sendOutbound(message: OutboundMessage): Promise<void> {
-    // TODO: POST to https://graph.facebook.com/v17.0/{phoneNumberId}/messages
-    notImplemented('WhatsApp');
-  }
-
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string>): boolean {
-    // TODO: Verify X-Hub-Signature-256
-    notImplemented('WhatsApp');
-  }
-}
+//
+// WhatsApp channel is now fully implemented at:
+//   channels/whatsapp/whatsapp-channel.handler.ts
+//   channels/whatsapp/whatsapp.service.ts
+//   channels/whatsapp/whatsapp-template.service.ts
+//
 
 // ─── Facebook Messenger ───────────────────────────────────────────────────────
 
