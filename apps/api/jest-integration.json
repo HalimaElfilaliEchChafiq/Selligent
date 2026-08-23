@@ -1,0 +1,20 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "src",
+  "testRegex": ".*\\.integration\\.spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": [
+      "ts-jest",
+      {
+        "tsconfig": "tsconfig.json"
+      }
+    ]
+  },
+  "collectCoverageFrom": ["**/*.(t|j)s"],
+  "coverageDirectory": "../coverage-integration",
+  "testEnvironment": "node",
+  "testTimeout": 60000,
+  "verbose": true,
+  "globalSetup": "<rootDir>/test/helpers/global-setup.ts",
+  "globalTeardown": "<rootDir>/test/helpers/global-teardown.ts"
+}
