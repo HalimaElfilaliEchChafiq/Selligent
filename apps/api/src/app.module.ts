@@ -12,10 +12,11 @@ import {
   NestModule,
   RequestMethod,
 } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ClsModule } from 'nestjs-cls';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 
 // Config
 import { validationSchema } from './config/validation-schema';
@@ -66,6 +67,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
 import { GdprModule } from './modules/gdpr/gdpr.module';
+import { MetricsInterceptor } from './common/interceptors/metrics.interceptor';
 
 @Module({
   imports: [
@@ -111,6 +113,7 @@ import { GdprModule } from './modules/gdpr/gdpr.module';
     DatabaseModule,
     EventsModule,
     JobsModule,
+    ScheduleModule.forRoot(),
 
     // ── Core feature modules ───────────────────────────────────────────────
     HealthModule,
@@ -147,6 +150,8 @@ import { GdprModule } from './modules/gdpr/gdpr.module';
     // then PermissionsGuard checks the resolved permissions.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // ── Global interceptors (DI-aware) ────────────────────────────────
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
   ],
 })
 export class AppModule implements NestModule {
