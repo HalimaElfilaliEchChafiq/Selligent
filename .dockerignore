@@ -1,0 +1,47 @@
+# ── Version control ─────────────────────────────────────────────────────────
+.git
+.gitignore
+
+# ── Environment / secrets — NEVER bake into images ──────────────────────────
+.env
+.env.local
+.env.test
+.env.prod
+*.env
+!.env.prod.example
+
+# ── Root-level node_modules ──────────────────────────────────────────────────
+# Note: apps/web and packages have their own node_modules;
+# exclude root to keep context small but preserve nested ones for COPY.
+/node_modules
+
+# ── Build outputs (rebuilt inside Docker) ────────────────────────────────────
+dist
+.next
+out
+apps/api/dist
+apps/web/.next
+apps/web/out
+packages/*/dist
+
+# ── Test artifacts ───────────────────────────────────────────────────────────
+coverage
+**/*.test.ts
+**/*.spec.ts
+apps/api/src/test
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# ── IDE / OS ─────────────────────────────────────────────────────────────────
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# ── Docker files themselves (not needed inside the image) ────────────────────
+infrastructure/docker
+docker-compose*.yml
+Dockerfile*
