@@ -1,0 +1,172 @@
+# ============================================================
+# CD — Production Deployment
+# Triggers: push to main (requires "production" GitHub Environment approval)
+# Builds images, pushes to GHCR, deploys to production K8s cluster
+# ============================================================
+name: CD — Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # allow manual re-deploys from Actions UI
+    inputs:
+      image-tag:
+        description: 'Image tag to deploy (default: sha of current main)'
+        required: false
+        type: string
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false # never interrupt a production deploy
+
+env:
+  PNPM_VERSION: '9'
+  NODE_VERSION: '20'
+  REGISTRY: ghcr.io
+  IMAGE_API: ghcr.io/${{ github.repository_owner }}/selligent-api
+  IMAGE_WEB: ghcr.io/${{ github.repository_owner }}/selligent-web
+
+jobs:
+  # ──────────────────────────────────────────────────────────
+  # Build and push production images
+  # Tags: <sha> (immutable) + latest (mutable)
+  # ──────────────────────────────────────────────────────────
+  build-push:
+    name: Build & Push Production Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha-tag: ${{ steps.tag.outputs.sha-tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.image-tag }}" ]; then
+            echo "sha-tag=${{ inputs.image-tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "sha-tag=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          push: true
+          # Immutable sha tag + stable "latest" tag
+          tags: |
+            ${{ env.IMAGE_API }}:${{ steps.tag.outputs.sha-tag }}
+            ${{ env.IMAGE_API }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_WEB }}:${{ steps.tag.outputs.sha-tag }}
+            ${{ env.IMAGE_WEB }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  # ──────────────────────────────────────────────────────────
+  # Deploy to production — requires GitHub Environment approval
+  # Configure "production" environment in repo Settings → Environments
+  # with required reviewers for human gate before deploy runs.
+  # ──────────────────────────────────────────────────────────
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build-push
+    environment: production # protected environment with required reviewers
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.30.0'
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.PRODUCTION_KUBECONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+
+      - name: Set up Kustomize
+        run: |
+          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+          sudo mv kustomize /usr/local/bin/
+
+      - name: Capture current rollout state (for rollback reference)
+        run: |
+          kubectl get deployment selligent-api selligent-web \
+            -n selligent-production \
+            -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}' \
+            || echo "No existing deployment found"
+
+      - name: Update image tags in production overlay
+        working-directory: infrastructure/kubernetes/production
+        run: |
+          kustomize edit set image \
+            selligent-api=${{ env.IMAGE_API }}:${{ needs.build-push.outputs.sha-tag }} \
+            selligent-web=${{ env.IMAGE_WEB }}:${{ needs.build-push.outputs.sha-tag }}
+
+      - name: Apply production manifests
+        run: |
+          kustomize build infrastructure/kubernetes/production | kubectl apply -f -
+
+      - name: Wait for API rollout
+        run: |
+          kubectl rollout status deployment/selligent-api \
+            -n selligent-production \
+            --timeout=600s
+
+      - name: Wait for Web rollout
+        run: |
+          kubectl rollout status deployment/selligent-web \
+            -n selligent-production \
+            --timeout=600s
+
+      - name: Verify health after deploy
+        run: |
+          kubectl run health-check --rm -i --restart=Never \
+            --image=curlimages/curl:latest \
+            -n selligent-production \
+            -- curl -sf http://selligent-api:3001/health/ready
+
+      # ── Rollback step (runs on failure) ─────────────────
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Deploy failed — rolling back deployments..."
+          kubectl rollout undo deployment/selligent-api -n selligent-production || true
+          kubectl rollout undo deployment/selligent-web -n selligent-production || true
+          echo "Rollback triggered. Check kubectl rollout history for details."
