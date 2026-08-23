@@ -35,5 +35,16 @@ export interface TenantSettings {
     crmSync?: boolean;
     analytics?: boolean;
   };
+  /** GDPR data retention configuration */
+  gdpr?: {
+    /** How many days to retain anonymised prospect records (default: 730 = 2 years) */
+    retentionDays?: number;
+    /** Contact email for DPA / data subject requests */
+    dpoEmail?: string;
+    /** Data Processing Agreement acceptance timestamp */
+    dpaAcceptedAt?: string;
+    /** DPA version accepted */
+    dpaVersion?: string;
+  };
   [key: string]: unknown;
 }
