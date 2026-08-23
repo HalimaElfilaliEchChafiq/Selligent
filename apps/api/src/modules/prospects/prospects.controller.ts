@@ -245,7 +245,7 @@ export class ProspectsController {
   // ─────────────────────────────────────────────────────────────────────────────
 
   @Delete(':id')
-  @Permissions('prospect:manage')
+  @Permissions('prospect:delete')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Soft delete a prospect',
