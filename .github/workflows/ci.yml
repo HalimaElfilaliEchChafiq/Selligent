@@ -1,0 +1,129 @@
+# ============================================================
+# CI — Lint, Build, Docker Image Validation
+# Triggers: push to main/develop, PRs targeting main
+# NO test execution — CI validates code quality and buildability only.
+# ============================================================
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # pnpm version must match package.json engines
+  PNPM_VERSION: '9'
+  NODE_VERSION: '20'
+
+jobs:
+  # ──────────────────────────────────────────────────────────
+  # Job 1: Lint — ESLint for API + Web
+  # ──────────────────────────────────────────────────────────
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install root workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint API
+        working-directory: apps/api
+        run: pnpm lint
+
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint Web
+        working-directory: apps/web
+        run: pnpm lint
+
+  # ──────────────────────────────────────────────────────────
+  # Job 2: Build — compile API (NestJS) and Web (Next.js)
+  # ──────────────────────────────────────────────────────────
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # ── Root workspace (API + shared packages) ────────────
+      - name: Install root workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm --filter @selligent/shared build
+
+      - name: Build API
+        run: pnpm --filter @selligent/api build
+
+      # ── Web (self-contained workspace) ───────────────────
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Web
+        working-directory: apps/web
+        run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  # ──────────────────────────────────────────────────────────
+  # Job 3: Docker — build production images to validate Dockerfiles
+  # Images are NOT pushed in CI (pushing happens in CD workflows)
+  # ──────────────────────────────────────────────────────────
+  docker:
+    name: Docker Build Validation
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          push: false
+          tags: selligent-api:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build Web image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          push: false
+          tags: selligent-web:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
