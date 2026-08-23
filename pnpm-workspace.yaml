@@ -5,12 +5,14 @@ packages:
 allowBuilds:
   '@parcel/watcher': true
   '@scarf/scarf': false
+  '@sentry/node-cpu-profiler': set this to true or false
   '@swc/core': true
   bcrypt: true
   better-sqlite3: false
   core-js: true
   core-js-pure: true
   msgpackr-extract: true
+  protobufjs: set this to true or false
   sharp: true
   unrs-resolver: true
 strictDepBuilds: false
