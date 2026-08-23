@@ -53,6 +53,13 @@ export const validationSchema = Joi.object({
   STRIPE_SECRET_KEY: Joi.string().allow('').optional(),
   STRIPE_WEBHOOK_SECRET: Joi.string().allow('').optional(),
 
-  // Sentry (optional)
+  // Sentry (optional — disables if not set)
   SENTRY_DSN: Joi.string().allow('').optional(),
+
+  // Observability / OpenTelemetry (optional)
+  OTEL_EXPORTER_OTLP_ENDPOINT: Joi.string().uri().optional(),
+  OTEL_SERVICE_NAME: Joi.string().default('selligent-api'),
+
+  // Widget CORS — comma-separated list of allowed origins for embedded widget
+  WIDGET_ALLOWED_ORIGINS: Joi.string().allow('').optional(),
 });

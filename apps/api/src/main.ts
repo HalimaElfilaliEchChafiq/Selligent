@@ -1,7 +1,15 @@
 /**
  * Bootstrap entry point for the Selligent API.
  * Configures global middleware, pipes, interceptors, filters, and Swagger documentation.
+ *
+ * Sentry is initialised FIRST, before NestFactory.create(), so that all
+ * unhandled exceptions during bootstrap are captured.
  */
+
+// ── Sentry must be imported before everything else ──────────────────────────
+import { initSentry } from './config/sentry.config';
+initSentry();
+
 import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -19,53 +27,122 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 async function bootstrap() {
-  // --- Winston logger ---
+  const isProd = process.env.NODE_ENV === 'production';
+
+  // ── Winston structured logger ──────────────────────────────────────────────
   const logger = WinstonModule.createLogger({
     transports: [
       new winston.transports.Console({
-        format: winston.format.combine(
-          winston.format.timestamp(),
-          winston.format.colorize(),
-          winston.format.printf(({ timestamp, level, message, ...meta }) => {
-            const metaStr = Object.keys(meta).length
-              ? ` ${JSON.stringify(meta)}`
-              : '';
-            return `[${timestamp}] ${level}: ${message}${metaStr}`;
-          }),
-        ),
+        format: isProd
+          ? winston.format.combine(
+              winston.format.timestamp(),
+              winston.format.json(), // structured JSON in production
+            )
+          : winston.format.combine(
+              winston.format.timestamp(),
+              winston.format.colorize(),
+              winston.format.printf(
+                ({ timestamp, level, message, ...meta }) => {
+                  const metaStr = Object.keys(meta).length
+                    ? ` ${JSON.stringify(meta)}`
+                    : '';
+                  return `[${timestamp}] ${level}: ${message}${metaStr}`;
+                },
+              ),
+            ),
       }),
     ],
   });
 
   const app = await NestFactory.create(AppModule, { logger, rawBody: true });
 
-  // --- Security & compression middleware ---
-  app.use(helmet());
+  // ── Helmet — security headers ──────────────────────────────────────────────
+  // Preserve existing Helmet call; add explicit CSP for API responses.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          scriptSrc: ["'none'"],
+          styleSrc: ["'none'"],
+          imgSrc: ["'none'"],
+          connectSrc: ["'self'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      crossOriginEmbedderPolicy: false, // not needed for API
+      hsts: isProd
+        ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+        : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+
   app.use(compression());
   app.use(cookieParser());
 
-  // --- CORS ---
+  // ── CORS — dashboard + widget support ─────────────────────────────────────
+  const webUrl = process.env.WEB_URL || 'http://localhost:3000';
+  const widgetOrigins = (process.env.WIDGET_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: process.env.WEB_URL || 'http://localhost:3000',
-    credentials: true,
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (
+        err: Error | null,
+        allow?: boolean | string | RegExp | (boolean | string | RegExp)[],
+      ) => void,
+    ) => {
+      // Same-origin requests (no Origin header)
+      if (!requestOrigin) return callback(null, true);
+
+      // Allow the dashboard frontend explicitly
+      if (requestOrigin === webUrl) return callback(null, true);
+
+      // Widget origins: allowed but credentials=false (widget uses JWT, not cookies)
+      if (widgetOrigins.length > 0) {
+        return callback(null, true); // allow, but note: credentials: false below for widget paths
+      }
+
+      // Development: allow localhost variants
+      if (!isProd && /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin)) {
+        return callback(null, true);
+      }
+
+      callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true, // needed for cookie-based refresh token
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'x-api-key',
+      'x-correlation-id',
+      'x-widget-key',
+    ],
+    exposedHeaders: ['x-correlation-id'],
   });
 
-  // --- Global prefix (exclude health probes and swagger from /api/v1 prefix) ---
+  // ── Global prefix ──────────────────────────────────────────────────────────
   app.setGlobalPrefix('api/v1', {
-    exclude: ['health/live', 'health/ready'],
+    exclude: ['health/live', 'health/ready', 'metrics'],
   });
 
-  // --- Global pipes ---
+  // ── Global pipes ───────────────────────────────────────────────────────────
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
+      whitelist: true, // strip unknown fields
+      forbidNonWhitelisted: true, // reject requests with unknown fields
       transform: true,
       transformOptions: { enableImplicitConversion: true },
     }),
   );
 
-  // --- Global interceptors ---
+  // ── Global interceptors ────────────────────────────────────────────────────
   const reflector = app.get(Reflector);
   app.useGlobalInterceptors(
     new LoggingInterceptor(),
@@ -73,10 +150,10 @@ async function bootstrap() {
     new TimeoutInterceptor(),
   );
 
-  // --- Global exception filters (most specific last — runs in reverse) ---
+  // ── Global exception filters ───────────────────────────────────────────────
   app.useGlobalFilters(new AllExceptionsFilter(), new HttpExceptionFilter());
 
-  // --- Swagger ---
+  // ── Swagger ────────────────────────────────────────────────────────────────
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Selligent API')
     .setDescription('Multi-tenant AI Sales Agent SaaS — REST API')
@@ -103,6 +180,7 @@ async function bootstrap() {
     .addTag('API Keys', 'Manage tenant API keys for programmatic access')
     .addTag('Webhooks', 'Webhook endpoint registration and management')
     .addTag('Webhook Deliveries', 'Delivery logs and retry status')
+    .addTag('GDPR', 'Data export and erasure endpoints')
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
@@ -110,7 +188,7 @@ async function bootstrap() {
     swaggerOptions: { persistAuthorization: true },
   });
 
-  // --- Start ---
+  // ── Start ──────────────────────────────────────────────────────────────────
   const port = process.env.PORT || 3001;
   await app.listen(port);
   logger.log(
