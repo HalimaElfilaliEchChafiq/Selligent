@@ -17,6 +17,7 @@ import { BullModule } from '@nestjs/bull';
 
 import { QUEUES } from '../../jobs/jobs.module';
 import { AiModule } from '../ai/ai.module';
+import { EventsModule } from '../../events/events.module';
 
 // ── Entities ──────────────────────────────────────────────────────────────────
 import { EmailTemplate } from './entities/email-template.entity';
@@ -67,6 +68,9 @@ import { EmailEventListener } from './listeners/email-event.listener';
 
     // AI module for email auto-reply (exports ModelRouterService)
     AiModule,
+
+    // Event bus — required by EmailSequenceService for domain events
+    EventsModule,
   ],
   controllers: [
     EmailTemplatesController,
