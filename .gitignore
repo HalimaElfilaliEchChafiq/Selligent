@@ -5,6 +5,7 @@ build/
 .env
 .env.local
 .env.*.local
+.env.prod
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
