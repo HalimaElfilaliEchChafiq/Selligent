@@ -1,0 +1,37 @@
+# Non-secret application configuration for the Selligent API and Web.
+# Real secrets (JWT, DB passwords, API keys) live in secrets.yml / external secret manager.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: selligent-config
+  namespace: selligent
+  labels:
+    app.kubernetes.io/part-of: selligent
+data:
+  # ── Application behaviour ──────────────────────────────────────────────────
+  NODE_ENV: 'production'
+  PORT: '3001'
+
+  # ── API base path (must match NestJS setGlobalPrefix in main.ts) ───────────
+  API_PREFIX: 'api/v1'
+
+  # ── CORS — override per environment in Kustomize overlay ──────────────────
+  WEB_URL: 'https://app.selligent.io'
+
+  # ── AWS Region (non-secret) ───────────────────────────────────────────────
+  AWS_REGION: 'us-east-1'
+
+  # ── S3 endpoint — leave empty for real AWS, set for MinIO/custom ──────────
+  S3_ENDPOINT: ''
+
+  # ── Redis config (host/port only — password in Secret) ────────────────────
+  REDIS_HOST: 'redis'
+  REDIS_PORT: '6379'
+
+  # ── Email SMTP (non-secret parts) ─────────────────────────────────────────
+  SMTP_HOST: ''
+  SMTP_PORT: '587'
+
+  # ── Next.js frontend ──────────────────────────────────────────────────────
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_API_URL: '/api'

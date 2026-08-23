@@ -1,0 +1,9 @@
+# Dedicated namespace for all Selligent resources.
+# Staging and Production each get their own namespace via Kustomize overlays.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: selligent
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/part-of: selligent

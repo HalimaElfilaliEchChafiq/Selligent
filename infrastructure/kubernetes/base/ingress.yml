@@ -1,0 +1,82 @@
+# ============================================================
+# Ingress — nginx-ingress-controller required
+# Routes:
+#   /api/*       → selligent-api:3001   (NestJS REST + WebSocket)
+#   /health/*    → selligent-api:3001   (health probes, no auth)
+#   /*           → selligent-web:3000   (Next.js frontend)
+#
+# TLS: cert-manager ClusterIssuer "letsencrypt-prod" expected in cluster.
+#      Set DOMAIN in Kustomize overlay (e.g. app.selligent.io)
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: selligent-ingress
+  namespace: selligent
+  labels:
+    app.kubernetes.io/part-of: selligent
+  annotations:
+    # ── Ingress class ─────────────────────────────────────
+    kubernetes.io/ingress.class: nginx
+
+    # ── TLS — cert-manager issues Let's Encrypt certs ────
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+
+    # ── WebSocket support (socket.io) ─────────────────────
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-http-version: '1.1'
+
+    # ── AI streaming / long-running API requests ──────────
+    # Disable response buffering so SSE/streaming chunks flow immediately
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+    nginx.ingress.kubernetes.io/proxy-request-buffering: 'off'
+
+    # ── Large file uploads (knowledge base documents, 50 MB) ─
+    nginx.ingress.kubernetes.io/proxy-body-size: '50m'
+
+    # ── WebSocket upgrade headers ─────────────────────────
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+
+    # ── CORS (handled by NestJS, not Nginx) ──────────────
+    nginx.ingress.kubernetes.io/enable-cors: 'false'
+
+spec:
+  # TLS certificate — hostname is patched by Kustomize overlay
+  tls:
+    - hosts:
+        - app.selligent.io # REPLACE in Kustomize overlay
+      secretName: selligent-tls
+
+  rules:
+    - host: app.selligent.io # REPLACE in Kustomize overlay
+      http:
+        paths:
+          # ── API routes (NestJS) ───────────────────────
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: selligent-api
+                port:
+                  name: http
+
+          # ── Health checks (not under /api prefix in NestJS) ─
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: selligent-api
+                port:
+                  name: http
+
+          # ── Frontend (Next.js) ─────────────────────────
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: selligent-web
+                port:
+                  name: http

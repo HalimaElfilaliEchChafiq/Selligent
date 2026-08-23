@@ -1,0 +1,19 @@
+# ============================================================
+# Kustomize base — list of all base manifests
+# ============================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: selligent
+
+resources:
+  - namespace.yml
+  - configmap.yml
+  - secrets.yml
+  - api-deployment.yml
+  - web-deployment.yml
+  - ingress.yml
+
+commonLabels:
+  app.kubernetes.io/managed-by: kustomize
+  app.kubernetes.io/part-of: selligent

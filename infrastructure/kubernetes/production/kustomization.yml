@@ -1,0 +1,106 @@
+# ============================================================
+# Production overlay — overrides base for production environment
+#
+# Namespace  : selligent-production
+# Domain     : app.selligent.io
+# Replicas   : 3 API, 2 Web (HA, spread across nodes)
+# Images     : updated by CD workflow (kustomize edit set image)
+# ============================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: selligent-production
+
+resources:
+  - ../base
+
+# ── Image tags — CD workflow replaces these via: ─────────────
+#   kustomize edit set image selligent-api=ghcr.io/.../selligent-api:<sha>
+images:
+  - name: selligent-api
+    newName: ghcr.io/halimaelfilaliechChafiq/selligent-api
+    newTag: latest
+  - name: selligent-web
+    newName: ghcr.io/halimaelfilaliechChafiq/selligent-web
+    newTag: latest
+
+# ── Production-specific patches ──────────────────────────────
+patches:
+  # Higher replica count for HA
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+    target:
+      kind: Deployment
+      name: selligent-api
+
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+    target:
+      kind: Deployment
+      name: selligent-web
+
+  # Production resource allocation
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "500m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "512Mi"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "2000m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: "2Gi"
+    target:
+      kind: Deployment
+      name: selligent-api
+
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "200m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "256Mi"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "1000m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: "1Gi"
+    target:
+      kind: Deployment
+      name: selligent-web
+
+  # Production HPA — scale up to 20 pods
+  - patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 20
+      - op: replace
+        path: /spec/minReplicas
+        value: 3
+    target:
+      kind: HorizontalPodAutoscaler
+      name: selligent-api
+
+  # Production domain in Ingress
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: app.selligent.io
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: app.selligent.io
+      - op: replace
+        path: /spec/tls/0/secretName
+        value: selligent-production-tls
+    target:
+      kind: Ingress
+      name: selligent-ingress

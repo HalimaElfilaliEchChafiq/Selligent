@@ -1,0 +1,225 @@
+# ============================================================
+# NestJS API — Deployment + Service + HorizontalPodAutoscaler
+#
+# Ports   : 3001 (HTTP/REST + WebSocket via socket.io)
+# Health  : GET /health/live  — liveness
+#           GET /health/ready — readiness (checks DB)
+# Prefix  : /api/v1 (all API routes), /health/* (excluded from prefix)
+# ============================================================
+
+# ── Deployment ────────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selligent-api
+  namespace: selligent
+  labels:
+    app: selligent-api
+    app.kubernetes.io/part-of: selligent
+    app.kubernetes.io/component: api
+spec:
+  replicas: 2 # overridden per environment via Kustomize
+  selector:
+    matchLabels:
+      app: selligent-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # zero-downtime: always keep existing replicas up
+  template:
+    metadata:
+      labels:
+        app: selligent-api
+        app.kubernetes.io/part-of: selligent
+    spec:
+      # Graceful shutdown — NestJS needs time to drain connections
+      terminationGracePeriodSeconds: 30
+
+      # Ensure pods spread across nodes for HA
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: selligent-api
+
+      containers:
+        - name: api
+          # Image is overridden by Kustomize overlays
+          image: selligent-api:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3001
+              protocol: TCP
+
+          # ── Environment: ConfigMap (non-secret) ─────────────
+          envFrom:
+            - configMapRef:
+                name: selligent-config
+
+          # ── Environment: Secrets ────────────────────────────
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: JWT_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: JWT_REFRESH_SECRET
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: S3_BUCKET
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: OPENAI_API_KEY
+            - name: HUBSPOT_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: HUBSPOT_CLIENT_ID
+            - name: HUBSPOT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: HUBSPOT_CLIENT_SECRET
+            - name: SALESFORCE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: SALESFORCE_CLIENT_ID
+            - name: SALESFORCE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: SALESFORCE_CLIENT_SECRET
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: SMTP_USER
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: selligent-secrets
+                  key: SMTP_PASS
+
+          # ── Health checks ────────────────────────────────────
+          # /health/live is @Public() — no auth required
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # /health/ready checks DB connectivity
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+            successThreshold: 1
+
+          # ── Resources (overridden per environment) ───────────
+          resources:
+            requests:
+              cpu: '250m'
+              memory: '256Mi'
+            limits:
+              cpu: '1000m'
+              memory: '1Gi'
+
+          # ── Security ────────────────────────────────────────
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            readOnlyRootFilesystem: false # NestJS writes temp files
+
+      securityContext:
+        fsGroup: 1001
+
+---
+# ── ClusterIP Service — internal access only ──────────────────────────────────
+# Nginx Ingress controller or in-cluster services use this to reach the API.
+apiVersion: v1
+kind: Service
+metadata:
+  name: selligent-api
+  namespace: selligent
+  labels:
+    app: selligent-api
+    app.kubernetes.io/part-of: selligent
+spec:
+  type: ClusterIP
+  selector:
+    app: selligent-api
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+      protocol: TCP
+
+---
+# ── HorizontalPodAutoscaler ───────────────────────────────────────────────────
+# Scales API between 2–10 pods based on CPU utilisation.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: selligent-api
+  namespace: selligent
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: selligent-api
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80

@@ -1,0 +1,113 @@
+# ============================================================
+# Next.js Web — Deployment + Service
+#
+# Port    : 3000 (HTTP)
+# Runtime : Next.js standalone server (server.js)
+# ============================================================
+
+# ── Deployment ────────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selligent-web
+  namespace: selligent
+  labels:
+    app: selligent-web
+    app.kubernetes.io/part-of: selligent
+    app.kubernetes.io/component: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: selligent-web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: selligent-web
+        app.kubernetes.io/part-of: selligent
+    spec:
+      terminationGracePeriodSeconds: 30
+
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: selligent-web
+
+      containers:
+        - name: web
+          image: selligent-web:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+
+          # ── Non-secret config from ConfigMap ─────────────────
+          envFrom:
+            - configMapRef:
+                name: selligent-config
+
+          # ── Liveness: just check the process is alive ────────
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # ── Readiness: ensure Next.js has finished booting ───
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # ── Resources (overridden per environment) ───────────
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '128Mi'
+            limits:
+              cpu: '500m'
+              memory: '512Mi'
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1001
+
+      securityContext:
+        fsGroup: 1001
+
+---
+# ── ClusterIP Service ─────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: selligent-web
+  namespace: selligent
+  labels:
+    app: selligent-web
+    app.kubernetes.io/part-of: selligent
+spec:
+  type: ClusterIP
+  selector:
+    app: selligent-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP

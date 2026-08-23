@@ -1,0 +1,89 @@
+# ============================================================
+# Staging overlay — overrides base for staging environment
+#
+# Namespace  : selligent-staging
+# Domain     : staging.selligent.io
+# Replicas   : 1 (cost-optimised)
+# Images     : updated by CD workflow (kustomize edit set image)
+# ============================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: selligent-staging
+
+resources:
+  - ../base
+
+# ── Namespace override (staging gets its own namespace) ──────
+nameSuffix: '' # names stay the same, only namespace differs
+
+# ── Image tags — CI/CD workflow replaces these via: ──────────
+#   kustomize edit set image selligent-api=ghcr.io/.../selligent-api:develop-<sha>
+images:
+  - name: selligent-api
+    newName: ghcr.io/halimaelfilaliechChafiq/selligent-api
+    newTag: develop
+  - name: selligent-web
+    newName: ghcr.io/halimaelfilaliechChafiq/selligent-web
+    newTag: develop
+
+# ── Staging-specific config patches ──────────────────────────
+patches:
+  # Lower replica count for cost savings
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: selligent-api
+
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: selligent-web
+
+  # Reduce resource limits on staging
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "100m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "128Mi"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "500m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: "512Mi"
+    target:
+      kind: Deployment
+      name: selligent-api
+
+  # Override staging domain in Ingress
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.selligent.io
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: staging.selligent.io
+      - op: replace
+        path: /spec/tls/0/secretName
+        value: selligent-staging-tls
+    target:
+      kind: Ingress
+      name: selligent-ingress
+
+  # Override WEB_URL in ConfigMap to point to staging domain
+  - patch: |-
+      - op: replace
+        path: /data/WEB_URL
+        value: "https://staging.selligent.io"
+    target:
+      kind: ConfigMap
+      name: selligent-config
