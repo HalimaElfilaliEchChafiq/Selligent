@@ -44,6 +44,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { User } from '../users/entities/user.entity';
+import { Throttle } from '@nestjs/throttler';
 
 /** Refresh token cookie name. */
 const REFRESH_COOKIE = 'refreshToken';
@@ -53,6 +54,7 @@ const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 @ApiTags('Auth')
 @Controller('auth')
+@Throttle({ auth: { limit: 20, ttl: 60_000 } })
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

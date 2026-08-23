@@ -46,6 +46,8 @@ import { Permissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { User } from '../users/entities/user.entity';
+import { Throttle } from '@nestjs/throttler';
+import { FileValidationService } from '../../common/services/file-validation.service';
 
 // 50 MB limit on multer memory storage (matches StorageService.MAX_FILE_SIZE_BYTES)
 const UPLOAD_LIMIT = 50 * 1024 * 1024;
@@ -54,12 +56,16 @@ const UPLOAD_LIMIT = 50 * 1024 * 1024;
 @Controller('knowledge-base')
 @ApiBearerAuth('accessToken')
 export class KnowledgeBaseController {
-  constructor(private readonly knowledgeBaseService: KnowledgeBaseService) {}
+  constructor(
+    private readonly knowledgeBaseService: KnowledgeBaseService,
+    private readonly fileValidation: FileValidationService,
+  ) {}
 
   // ─── Upload document ──────────────────────────────────────────────────────
 
   @Post('documents')
   @Permissions('document:write')
+  @Throttle({ upload: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
     FileInterceptor('file', {

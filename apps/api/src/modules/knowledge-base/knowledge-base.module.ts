@@ -35,6 +35,7 @@ import { DocumentProcessor } from './processors/document.processor';
 import { EmbeddingService } from './services/embedding.service';
 import { VectorStoreService } from './services/vector-store.service';
 import { RetrievalService } from './services/retrieval.service';
+import { FileValidationService } from '../../common/services/file-validation.service';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { RetrievalService } from './services/retrieval.service';
     VectorStoreService,
     RetrievalService,
     KnowledgeBaseService,
+    FileValidationService,
   ],
   exports: [KnowledgeBaseService, RetrievalService, EmbeddingService],
 })

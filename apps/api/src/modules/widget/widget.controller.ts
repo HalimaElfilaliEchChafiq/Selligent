@@ -16,9 +16,11 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { WidgetService } from './widget.service';
 import { WidgetInitDto } from './dto/widget-init.dto';
 import { Public } from '../../common/decorators/public.decorator';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Widget')
 @Controller('widget')
+@Throttle({ widget: { limit: 60, ttl: 60_000 } })
 export class WidgetController {
   constructor(private readonly widgetService: WidgetService) {}
 

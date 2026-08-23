@@ -64,6 +64,8 @@ import { WidgetModule } from './modules/widget/widget.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { MetricsModule } from './modules/metrics/metrics.module';
+import { GdprModule } from './modules/gdpr/gdpr.module';
 
 @Module({
   imports: [
@@ -81,11 +83,18 @@ import { AdminModule } from './modules/admin/admin.module';
       validationOptions: { abortEarly: true },
     }),
 
-    // ── Rate limiting ──────────────────────────────────────────────────────
+    // ── Rate limiting (category-aware — override per controller with @Throttle()) ─
+    // auth:        20 req/min   (prevents brute-force)
+    // ai/chat:     30 req/min   (LLM cost control)
+    // widget:      60 req/min   (public traffic)
+    // upload:      10 req/min   (large file processing)
+    // general API: 200 req/min  (normal dashboard usage)
     ThrottlerModule.forRoot([
-      { name: 'short', ttl: 1000, limit: 10 },
-      { name: 'medium', ttl: 10000, limit: 100 },
-      { name: 'long', ttl: 60000, limit: 1000 },
+      { name: 'auth', ttl: 60_000, limit: 20 },
+      { name: 'ai', ttl: 60_000, limit: 30 },
+      { name: 'widget', ttl: 60_000, limit: 60 },
+      { name: 'upload', ttl: 60_000, limit: 10 },
+      { name: 'default', ttl: 60_000, limit: 200 },
     ]),
 
     // ── Continuation-Local Storage (tenant context propagation) ─────────────
@@ -129,6 +138,8 @@ import { AdminModule } from './modules/admin/admin.module';
     WebhooksModule,
     StorageModule,
     AdminModule,
+    MetricsModule,
+    GdprModule,
   ],
   providers: [
     // ── Global guards (DI-aware — run on every route after middleware) ────────
