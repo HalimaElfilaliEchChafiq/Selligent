@@ -10,10 +10,8 @@
 *.env
 !.env.prod.example
 
-# ── Root-level node_modules ──────────────────────────────────────────────────
-# Note: apps/web and packages have their own node_modules;
-# exclude root to keep context small but preserve nested ones for COPY.
-/node_modules
+# ── Node modules (reinstalled via pnpm in builder) ───────────────────────────
+**/node_modules
 
 # ── Build outputs (rebuilt inside Docker) ────────────────────────────────────
 dist

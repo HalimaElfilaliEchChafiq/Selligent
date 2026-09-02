@@ -10,19 +10,22 @@
 # ── Stage 1: Install deps + build ─────────────────────────────────────────────
 FROM node:20-alpine AS builder
 
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN corepack enable && corepack prepare pnpm@9.x --activate
 
 WORKDIR /app
 
 # Copy the web app's own lockfile and workspace manifests
 # (apps/web is a self-contained pnpm workspace)
-COPY apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml apps/web/package.json ./
+COPY apps/web/pnpm-lock.yaml apps/web/package.json ./
 
 # Install production + dev dependencies using the web's own lockfile
 RUN pnpm install --frozen-lockfile
 
 # Copy the rest of the web source
 COPY apps/web/ ./
+
+# Delete the broken pnpm-workspace.yaml if it was copied over
+RUN rm -f pnpm-workspace.yaml
 
 # Disable Next.js telemetry during build
 ENV NEXT_TELEMETRY_DISABLED=1

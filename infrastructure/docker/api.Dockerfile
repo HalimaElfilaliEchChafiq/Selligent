@@ -8,33 +8,29 @@
 FROM node:20-alpine AS builder
 
 # Install corepack and activate pnpm (version pinned in package.json engines)
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN corepack enable && corepack prepare pnpm@9.x --activate
 
 WORKDIR /app
 
-# Copy workspace manifests first — changes here bust the install layer
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
-
-# Copy all package manifests so pnpm can resolve the workspace graph
-COPY apps/api/package.json ./apps/api/
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/widget/package.json ./packages/widget/
+# Copy the entire workspace (node_modules are ignored via .dockerignore)
+COPY . .
 
 # Install all workspace deps (including devDependencies needed for build)
 RUN pnpm install --frozen-lockfile
 
-# Copy shared package source and build it (API may import types from it)
-COPY packages/shared/ ./packages/shared/
+# Build shared package (API may import types from it)
 RUN pnpm --filter @selligent/shared build
 
-# Copy API source and build
-COPY apps/api/ ./apps/api/
+# Increase memory limit for NestJS TypeScript compilation
+ENV NODE_OPTIONS="--max-old-space-size=4096"
+
+# Build API
 RUN pnpm --filter @selligent/api build
 
 # ── Stage 2: Deploy — production deps only, no devDependencies ───────────────
 FROM node:20-alpine AS deployer
 
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN corepack enable && corepack prepare pnpm@9.x --activate
 
 WORKDIR /app
 COPY --from=builder /app ./
