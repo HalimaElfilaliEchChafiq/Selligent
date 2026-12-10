@@ -431,8 +431,14 @@ function AiMetricBar({
   color = COLORS.primary,
   format = 'percent',
 }: AiMetricBarProps) {
-  const display = format === 'ms' ? `${Math.round(value)}ms` : `${value.toFixed(1)}%`;
-  const pct = format === 'ms' ? Math.min(100, (value / 2000) * 100) : value;
+  const display =
+    format === 'ms'
+      ? value < 1000
+        ? `${Math.round(value)}ms`
+        : `${(value / 1000).toFixed(1)}s`
+      : `${value.toFixed(1)}%`;
+  // Response-time bar: full at 30 s (LLM replies, not API latency).
+  const pct = format === 'ms' ? Math.min(100, (value / 30000) * 100) : value;
 
   return (
     <div className="space-y-1.5">

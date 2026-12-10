@@ -261,6 +261,7 @@ export default function AnalyticsPage() {
           value={metrics?.revenue.total ?? 0}
           icon="💰"
           format="currency"
+          currency={metrics?.revenue.currency}
           accent="emerald"
           isLoading={isLoading}
         />
@@ -269,6 +270,7 @@ export default function AnalyticsPage() {
           value={metrics?.pipeline.weightedValue ?? 0}
           icon="🔮"
           format="currency"
+          currency={metrics?.revenue.currency}
           accent="purple"
           isLoading={isLoading}
         />

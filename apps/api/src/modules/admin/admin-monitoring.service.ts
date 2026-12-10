@@ -138,17 +138,22 @@ export class AdminMonitoringService {
     return stats;
   }
 
-  async getErrorRates(hours = 24): Promise<ErrorRateSummary> {
+  async getErrorRates(requestedHours = 24): Promise<ErrorRateSummary> {
+    // Bounded integer, passed as a query parameter (never concatenated).
+    const hours = Number.isFinite(requestedHours)
+      ? Math.min(Math.max(Math.trunc(requestedHours), 1), 24 * 90)
+      : 24;
     try {
       const [byAction, byTenant, total] = await Promise.all([
         this.dataSource.query<Array<{ action: string; count: string }>>(
           `SELECT action, COUNT(*) AS count
            FROM audit_logs
-           WHERE action LIKE '%.failed%' OR action LIKE '%.error%'
-             AND created_at >= NOW() - INTERVAL '${hours} hours'
+           WHERE (action LIKE '%.failed%' OR action LIKE '%.error%')
+             AND created_at >= NOW() - make_interval(hours => $1)
            GROUP BY action
            ORDER BY count DESC
            LIMIT 20`,
+          [hours],
         ),
         this.dataSource.query<
           Array<{ tenant_id: string | null; count: string }>
@@ -156,15 +161,17 @@ export class AdminMonitoringService {
           `SELECT tenant_id, COUNT(*) AS count
            FROM audit_logs
            WHERE (action LIKE '%.failed%' OR action LIKE '%.error%')
-             AND created_at >= NOW() - INTERVAL '${hours} hours'
+             AND created_at >= NOW() - make_interval(hours => $1)
            GROUP BY tenant_id
            ORDER BY count DESC
            LIMIT 10`,
+          [hours],
         ),
         this.dataSource.query<[{ count: string }]>(
           `SELECT COUNT(*) AS count FROM audit_logs
            WHERE (action LIKE '%.failed%' OR action LIKE '%.error%')
-             AND created_at >= NOW() - INTERVAL '${hours} hours'`,
+             AND created_at >= NOW() - make_interval(hours => $1)`,
+          [hours],
         ),
       ]);
 

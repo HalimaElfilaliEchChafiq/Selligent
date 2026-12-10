@@ -14,17 +14,23 @@ interface StatCardProps {
   accent?: 'purple' | 'emerald' | 'blue' | 'amber' | 'rose';
   isLoading?: boolean;
   live?: boolean;
+  /** ISO 4217 code used when format is 'currency' (tenant currency). */
+  currency?: string;
 }
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 
-function formatValue(value: number | string, format: StatCardProps['format']): string {
+function formatValue(
+  value: number | string,
+  format: StatCardProps['format'],
+  currency = 'EUR',
+): string {
   if (typeof value === 'string') return value;
   switch (format) {
     case 'currency':
-      return new Intl.NumberFormat('en-US', {
+      return new Intl.NumberFormat(undefined, {
         style: 'currency',
-        currency: 'USD',
+        currency,
         notation: 'compact',
       }).format(value);
     case 'percent':
@@ -80,6 +86,7 @@ export function StatCard({
   accent = 'purple',
   isLoading = false,
   live = false,
+  currency,
 }: StatCardProps) {
   const styles = ACCENT_STYLES[accent];
   const isPositive = change !== undefined && change >= 0;
@@ -141,7 +148,11 @@ export function StatCard({
             className={cn('text-3xl font-bold tabular-nums tracking-tight', styles.text)}
             aria-live="polite"
           >
-            {formatValue(typeof value === 'number' ? value : parseFloat(String(value)), format)}
+            {formatValue(
+              typeof value === 'number' ? value : parseFloat(String(value)),
+              format,
+              currency,
+            )}
           </div>
         )}
         <p className="mt-1 text-sm text-[var(--color-text-muted)] font-medium">{label}</p>

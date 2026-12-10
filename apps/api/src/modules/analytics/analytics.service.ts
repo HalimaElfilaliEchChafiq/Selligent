@@ -294,14 +294,31 @@ export class AnalyticsService implements OnModuleInit {
       this.getPipelineStats(tenantId),
       this.getAiStats(tenantId, from, to),
     ]);
+    const activity = await this.getActivityStats(tenantId, from, to);
 
-    const prospectsCreated = eventCounts['prospect.created'] ?? 0;
-    const prospectsConverted = eventCounts['prospect.converted'] ?? 0;
+    // Funnel counts come from the business tables themselves. The
+    // analytics_events log is only filled by explicit tracking calls, so
+    // relying on it alone left the dashboard at zero for real activity.
+    const prospectsCreated = Math.max(
+      activity.prospects,
+      eventCounts['prospect.created'] ?? 0,
+    );
+    const prospectsConverted = Math.max(
+      activity.converted,
+      eventCounts['prospect.converted'] ?? 0,
+    );
 
     return {
       period: { from: from.toISOString(), to: to.toISOString() },
-      visitors: { count: eventCounts['widget.opened'] ?? 0 },
-      conversations: { count: eventCounts['conversation.started'] ?? 0 },
+      visitors: {
+        count: Math.max(activity.visitors, eventCounts['widget.opened'] ?? 0),
+      },
+      conversations: {
+        count: Math.max(
+          activity.conversations,
+          eventCounts['conversation.started'] ?? 0,
+        ),
+      },
       prospects: {
         count: prospectsCreated,
         conversionRate:
@@ -324,13 +341,13 @@ export class AnalyticsService implements OnModuleInit {
       },
       revenue: {
         total: revenueStats.total,
-        currency: 'USD',
+        currency: activity.currency,
       },
       pipeline: { weightedValue: pipelineStats.weightedValue },
       opportunities: {
         open: pipelineStats.open,
-        won: eventCounts['opportunity.won'] ?? 0,
-        lost: eventCounts['opportunity.lost'] ?? 0,
+        won: pipelineStats.won,
+        lost: pipelineStats.lost,
       },
       ai: aiStats,
       computedAt: new Date().toISOString(),
@@ -428,44 +445,108 @@ export class AnalyticsService implements OnModuleInit {
       `
       SELECT
         COALESCE(SUM(value * probability / 100.0), 0) AS weighted_value,
-        COUNT(*) FILTER (WHERE status NOT IN ('won', 'lost')) AS open_count
+        COUNT(*) FILTER (WHERE status NOT IN ('won', 'lost')) AS open_count,
+        COUNT(*) FILTER (WHERE status = 'won') AS won_count,
+        COUNT(*) FILTER (WHERE status = 'lost') AS lost_count
       FROM opportunities
       WHERE tenant_id = $1 AND deleted_at IS NULL
       `,
       [tenantId],
-    )) as Array<{ weighted_value: string; open_count: string }>;
+    )) as Array<Record<string, string>>;
 
     return {
-      weightedValue: parseFloat(rows[0]?.weighted_value ?? '0'),
-      open: parseInt(rows[0]?.open_count ?? '0', 10),
+      weightedValue: parseFloat(rows[0]?.['weighted_value'] ?? '0'),
+      open: parseInt(rows[0]?.['open_count'] ?? '0', 10),
+      won: parseInt(rows[0]?.['won_count'] ?? '0', 10),
+      lost: parseInt(rows[0]?.['lost_count'] ?? '0', 10),
     };
   }
 
   private async getAiStats(tenantId: string, from: Date, to: Date) {
+    // Response time: delay between each visitor message and the next
+    // assistant reply in the same conversation.
+    // Resolution: share of AI-handled conversations never handed to a human.
+    // Satisfaction: only known when the widget sends a rating event.
+    const [timing, resolution, satisfaction] = await Promise.all([
+      this.dataSource.query(
+        `
+        SELECT COALESCE(AVG(EXTRACT(EPOCH FROM (r.created_at - u.created_at)) * 1000), 0) AS avg_ms
+        FROM messages u
+        JOIN LATERAL (
+          SELECT a.created_at FROM messages a
+          WHERE a.conversation_id = u.conversation_id
+            AND a.role = 'assistant' AND a.created_at > u.created_at
+          ORDER BY a.created_at LIMIT 1
+        ) r ON TRUE
+        WHERE u.tenant_id = $1 AND u.role = 'user'
+          AND u.created_at BETWEEN $2 AND $3
+        `,
+        [tenantId, from, to],
+      ) as Promise<Array<{ avg_ms: string }>>,
+      this.dataSource.query(
+        `
+        SELECT COALESCE(
+          COUNT(*) FILTER (WHERE status <> 'transferred')::numeric
+          / NULLIF(COUNT(*), 0), 0) AS rate
+        FROM conversations
+        WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3
+          AND EXISTS (SELECT 1 FROM messages m
+                      WHERE m.conversation_id = conversations.id AND m.role = 'assistant')
+        `,
+        [tenantId, from, to],
+      ) as Promise<Array<{ rate: string }>>,
+      this.dataSource.query(
+        `
+        SELECT COALESCE(AVG((properties->>'satisfaction')::numeric), 0) AS avg
+        FROM analytics_events
+        WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3
+          AND properties ? 'satisfaction'
+        `,
+        [tenantId, from, to],
+      ) as Promise<Array<{ avg: string }>>,
+    ]);
+
+    return {
+      responseTimeAvg: Math.round(parseFloat(timing[0]?.avg_ms ?? '0')),
+      satisfactionRate: parseFloat(satisfaction[0]?.avg ?? '0'),
+      resolutionRate:
+        Math.round(parseFloat(resolution[0]?.rate ?? '0') * 1000) / 1000,
+    };
+  }
+
+  /** Funnel counts read from the business tables for one tenant and period. */
+  private async getActivityStats(tenantId: string, from: Date, to: Date) {
     const rows = (await this.dataSource.query(
       `
       SELECT
-        COALESCE(AVG((properties->>'responseTimeMs')::numeric), 0)  AS avg_response_time,
-        COALESCE(AVG((properties->>'satisfaction')::numeric), 0)    AS avg_satisfaction,
-        COALESCE(
-          COUNT(*) FILTER (WHERE (properties->>'resolved')::boolean = true)::numeric
-          / NULLIF(COUNT(*), 0),
-          0
-        ) AS resolution_rate
-      FROM analytics_events
-      WHERE tenant_id = $1
-        AND type = 'conversation.closed'
-        AND created_at BETWEEN $2 AND $3
-        AND properties IS NOT NULL
+        (SELECT COUNT(*) FROM visitors
+          WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3
+            AND deleted_at IS NULL) AS visitors,
+        (SELECT COUNT(*) FROM conversations
+          WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3) AS conversations,
+        (SELECT COUNT(*) FROM prospects
+          WHERE tenant_id = $1 AND created_at BETWEEN $2 AND $3
+            AND deleted_at IS NULL) AS prospects,
+        (SELECT COUNT(*) FROM prospects p
+          WHERE p.tenant_id = $1 AND p.created_at BETWEEN $2 AND $3
+            AND p.deleted_at IS NULL
+            AND (p.status = 'converted'
+                 OR EXISTS (SELECT 1 FROM quotes q
+                            WHERE q.prospect_id = p.id AND q.status = 'accepted'
+                              AND q.deleted_at IS NULL))) AS converted,
+        (SELECT default_currency FROM tenants WHERE id = $1) AS currency
       `,
       [tenantId, from, to],
-    )) as Array<Record<string, string>>;
+    )) as Array<Record<string, string | null>>;
 
     const r = rows[0] ?? {};
+    const n = (k: string) => parseInt(r[k] ?? '0', 10) || 0;
     return {
-      responseTimeAvg: parseFloat(r['avg_response_time'] ?? '0'),
-      satisfactionRate: parseFloat(r['avg_satisfaction'] ?? '0'),
-      resolutionRate: parseFloat(r['resolution_rate'] ?? '0'),
+      visitors: n('visitors'),
+      conversations: n('conversations'),
+      prospects: n('prospects'),
+      converted: n('converted'),
+      currency: r['currency'] || 'EUR',
     };
   }
 
