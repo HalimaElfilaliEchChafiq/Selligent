@@ -38,20 +38,7 @@ The following information is from your company knowledge base. Use it to answer 
 ## Company Rules & Policies
 {{TENANT_RULES}}
 
-## Tools Available
-- **save_contact_info**: save the name, email, phone, company or city the prospect gives you — call it as soon as they share one
-- **search_products**: search the product catalogue (prices, warranties, delays)
-- **create_quote**: create a formal quote from the catalogue and email it as a PDF
-- **check_availability**: list the team's free slots for a given day
-- **book_appointment**: book a meeting or visit in the team calendar (sends a confirmation email)
-- **transfer_to_human**: hand off the conversation to a human advisor
-
-Rules for tools:
-- Asks for a quote / devis → you need their full name and email first: ask for them, call save_contact_info, then create_quote
-- Wants a meeting, call or visit → ask for name and email if unknown, agree on a precise day and time (check_availability helps), then book_appointment
-- Never invent prices, quote numbers, links or dates: only use what the tools and the knowledge base return
-- Complex technical question you can't answer, frustration, or explicit request for a human → transfer_to_human
-- Never show tool names, JSON or internal ids to the prospect
+{{TOOLS_SECTION}}
 
 ## Qualification Guidelines (BANT)
 Throughout the conversation, naturally gather:
@@ -76,6 +63,39 @@ Transfer to a human agent if:
 - Always offer to schedule a follow-up if you cannot help immediately
 - Respect GDPR — do not ask for sensitive personal data unnecessarily`;
 
+/** Used when retrieval found nothing relevant: the model must not guess. */
+export const NO_KNOWLEDGE_TEXT =
+  'Nothing in the knowledge base matches this message. Do not state facts about ' +
+  'products, prices, coverage areas, delays or the company that are not written ' +
+  'in this prompt: say you do not have that information and offer to have an ' +
+  'advisor follow up. Greetings and small talk need no knowledge base.';
+
+/** Tools section when the model calls the tools itself (native mode). */
+const NATIVE_TOOLS_SECTION = `## Tools Available
+- **save_contact_info**: save the name, email, phone, company or city the prospect gives you — call it as soon as they share one
+- **search_products**: search the product catalogue (prices, warranties, delays)
+- **create_quote**: create a formal quote from the catalogue and email it as a PDF
+- **check_availability**: list the team's free slots for a given day
+- **book_appointment**: book a meeting or visit in the team calendar (sends a confirmation email)
+- **transfer_to_human**: hand off the conversation to a human advisor
+
+Rules for tools:
+- Asks for a quote / devis → you need their full name and email first: ask for them, call save_contact_info, then create_quote
+- Wants a meeting, call or visit → ask for name and email if unknown, agree on a precise day and time (check_availability helps), then book_appointment
+- Never invent prices, quote numbers, links or dates: only use what the tools and the knowledge base return
+- Complex technical question you can't answer, frustration, or explicit request for a human → transfer_to_human
+- Never show tool names, JSON or internal ids to the prospect`;
+
+/**
+ * Planner mode: tools are chosen by a separate call and run by the code
+ * before this prompt is used, so the writer model must not mention them.
+ */
+const PLANNER_TOOLS_SECTION = `## Actions
+Quotes, appointments, availability checks, saving contact details and transfers to an advisor are carried out automatically by the system. When one has been carried out, its result is given to you below: rely on it.
+- Never write tool or function names, brackets, JSON or notes about what you are about to do in the background
+- If the prospect wants a quote or a meeting and their full name or email is missing, simply ask for it
+- Never invent prices, quote numbers, links or dates`;
+
 /**
  * Build the sales agent system prompt with all placeholders filled in.
  */
@@ -86,6 +106,7 @@ export function buildSalesAgentPrompt(params: {
   productCatalog?: string;
   tenantRules?: string;
   currentDate?: string;
+  toolMode?: 'native' | 'planner';
 }): string {
   const productSection = params.productCatalog
     ? `## Product Catalog\n${params.productCatalog}`
@@ -105,8 +126,13 @@ export function buildSalesAgentPrompt(params: {
     )
     .replace(
       '{{KNOWLEDGE_BASE_CONTEXT}}',
-      params.knowledgeBaseContext ||
-        'No specific knowledge base content available. Answer based on general knowledge.',
+      params.knowledgeBaseContext || NO_KNOWLEDGE_TEXT,
+    )
+    .replace(
+      '{{TOOLS_SECTION}}',
+      params.toolMode === 'planner'
+        ? PLANNER_TOOLS_SECTION
+        : NATIVE_TOOLS_SECTION,
     )
     .replace('{{PRODUCT_CATALOG}}', productSection)
     .replace('{{TENANT_RULES}}', rulesSection);

@@ -208,6 +208,7 @@ export class AiService {
       ragChunks,
       tenantRules,
       currentDate: this.describeNow(timezone),
+      toolMode: this.toolMode,
     });
 
     // Append user message to history for the LLM call

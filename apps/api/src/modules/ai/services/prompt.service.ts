@@ -8,7 +8,10 @@
  *  - Tenant-specific rules (from tenant settings or defaults)
  */
 import { Injectable, Logger } from '@nestjs/common';
-import { buildSalesAgentPrompt } from '../prompts/sales-agent.prompt';
+import {
+  buildSalesAgentPrompt,
+  NO_KNOWLEDGE_TEXT,
+} from '../prompts/sales-agent.prompt';
 import { buildSummaryPrompt } from '../prompts/summary.prompt';
 import { buildQualificationPrompt } from '../prompts/qualification.prompt';
 import { RetrievalResult } from '../../knowledge-base/services/retrieval.service';
@@ -21,6 +24,7 @@ export interface BuildPromptParams {
   ragChunks: RetrievalResult[];
   tenantRules?: string;
   currentDate?: string;
+  toolMode?: 'native' | 'planner';
 }
 
 @Injectable()
@@ -32,8 +36,7 @@ export class PromptService {
    * Formats RAG chunks as a numbered citation list for source attribution.
    */
   build(params: BuildPromptParams): string {
-    let knowledgeBaseContext =
-      'No specific knowledge base content found for this query.';
+    let knowledgeBaseContext = NO_KNOWLEDGE_TEXT;
 
     if (params.ragChunks.length > 0) {
       knowledgeBaseContext = params.ragChunks
@@ -55,6 +58,7 @@ export class PromptService {
       knowledgeBaseContext,
       tenantRules: params.tenantRules,
       currentDate: params.currentDate,
+      toolMode: params.toolMode,
     });
   }
 
