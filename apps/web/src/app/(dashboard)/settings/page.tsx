@@ -19,7 +19,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
-import { useAuthStore } from '@/stores/auth.store';
+import { useAuthStore, type User } from '@/stores/auth.store';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -47,8 +47,9 @@ const TABS: TabConfig[] = [
 
 // ─── API ────────────────────────────────────────────────────────────────────
 
-async function updateProfile(data: Record<string, unknown>): Promise<void> {
-  await apiClient.patch('/auth/me', data);
+async function updateProfile(userId: string, fullName: string): Promise<void> {
+  const [firstName, ...rest] = fullName.trim().split(/\s+/);
+  await apiClient.patch(`/users/${userId}`, { firstName, lastName: rest.join(' ') || firstName });
 }
 
 async function changePassword(data: {
@@ -58,8 +59,20 @@ async function changePassword(data: {
   await apiClient.post('/auth/change-password', data);
 }
 
-async function updateTenantSettings(data: Record<string, unknown>): Promise<void> {
-  await apiClient.patch('/tenants/settings', data);
+interface TenantProfile {
+  name: string;
+  domain: string | null;
+  defaultLanguage: string;
+  defaultCurrency: string;
+}
+
+async function fetchTenantProfile(): Promise<TenantProfile> {
+  const { data } = await apiClient.get<TenantProfile>('/tenants/current');
+  return data;
+}
+
+async function updateTenantProfile(data: Partial<TenantProfile>): Promise<void> {
+  await apiClient.patch('/tenants/current', data);
 }
 
 async function fetchApiKeys(): Promise<
@@ -146,19 +159,22 @@ export default function SettingsPage() {
 
 // ─── Profile Tab ────────────────────────────────────────────────────────────
 
-function ProfileTab({ user }: { user: ReturnType<typeof useAuthStore>['user'] }) {
+function ProfileTab({ user }: { user: User | null }) {
   const [name, setName] = useState(user?.name ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
-  const [timezone, setTimezone] = useState('');
   const [saved, setSaved] = useState(false);
 
+  // The auth store rehydrates after the first render: sync once it is ready
+  useEffect(() => {
+    if (user?.name) setName(user.name);
+  }, [user?.name]);
+
   const mutation = useMutation({
-    mutationFn: () => updateProfile({ name, email, timezone }),
+    mutationFn: () => updateProfile(user?.id ?? '', name),
     onSuccess: () => {
       setSaved(true);
       // Update local store
       if (user) {
-        useAuthStore.getState().setUser({ ...user, name, email });
+        useAuthStore.getState().setUser({ ...user, name });
       }
       setTimeout(() => setSaved(false), 3000);
     },
@@ -192,32 +208,7 @@ function ProfileTab({ user }: { user: ReturnType<typeof useAuthStore>['user'] })
         }}
       >
         <Input label="Full Name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Input
-          label="Email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <div>
-          <label className="block text-sm font-medium text-[var(--color-text)] mb-1.5">
-            Timezone
-          </label>
-          <select
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text)] px-3 py-2 text-sm"
-          >
-            <option value="">Auto-detect</option>
-            <option value="UTC">UTC</option>
-            <option value="America/New_York">Eastern (ET)</option>
-            <option value="America/Chicago">Central (CT)</option>
-            <option value="America/Los_Angeles">Pacific (PT)</option>
-            <option value="Europe/London">London (GMT)</option>
-            <option value="Europe/Paris">Paris (CET)</option>
-            <option value="Africa/Casablanca">Casablanca (WET)</option>
-          </select>
-        </div>
+        <Input label="Email" type="email" value={user?.email ?? ''} readOnly disabled />
         <div className="flex items-center gap-3">
           <Button variant="primary" type="submit" isLoading={mutation.isPending}>
             <Save className="w-4 h-4 mr-1.5" />
@@ -356,11 +347,23 @@ function TeamTab() {
   const [currency, setCurrency] = useState('USD');
   const [saved, setSaved] = useState(false);
 
+  // Prefill with the company's current values
+  useEffect(() => {
+    fetchTenantProfile()
+      .then((t) => {
+        setCompanyName(t.name);
+        setDomain(t.domain ?? '');
+        setLanguage(t.defaultLanguage);
+        setCurrency(t.defaultCurrency);
+      })
+      .catch(() => undefined);
+  }, []);
+
   const mutation = useMutation({
     mutationFn: () =>
-      updateTenantSettings({
+      updateTenantProfile({
         name: companyName,
-        domain,
+        domain: domain || null,
         defaultLanguage: language,
         defaultCurrency: currency,
       }),

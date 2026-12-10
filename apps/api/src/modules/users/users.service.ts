@@ -35,6 +35,7 @@ import * as bcrypt from 'bcrypt';
 
 import { User, UserRole, UserStatus } from './entities/user.entity';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
+import { Tenant } from '../tenants/entities/tenant.entity';
 import { AuditLog } from '../../common/entities/audit-log.entity';
 import { EmailService } from '../email/email.service';
 import { InviteUserDto } from './dto/invite-user.dto';
@@ -254,13 +255,19 @@ export class UsersService {
       ? `${inviter.firstName} ${inviter.lastName}`.trim() || inviter.email
       : 'Your administrator';
 
+    // Company name shown in the email (falls back to a generic label)
+    const tenant = await this.userRepository.manager.findOne(Tenant, {
+      where: { id: tenantId },
+    });
+    const companyName = tenant?.name ?? 'your team';
+
     // We intentionally do NOT await here — email delivery is best-effort and
     // must not block the HTTP response. Errors are caught inside EmailService.
     void this.emailService.sendInvitation(
       email,
       inviteUrl,
       inviterName,
-      tenantId, // fallback; service replaces with company name if tenant entity loaded
+      companyName,
     );
 
     // ── 5. Audit log ─────────────────────────────────────────────────────────

@@ -86,7 +86,7 @@ export class TasksController {
   }
 
   @Delete(':id')
-  @Permissions('task:manage')
+  @Permissions('task:delete')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete task' })
   @ApiResponse({ status: 204, description: 'Task deleted' })

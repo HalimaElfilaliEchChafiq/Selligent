@@ -159,6 +159,10 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, string[]> = {
     Permissions.NOTIFICATION_READ,
     Permissions.NOTIFICATION_SEND,
     Permissions.NOTIFICATION_MANAGE,
+    Permissions.GDPR_EXPORT,
+    Permissions.GDPR_ERASE,
+    Permissions.VOICE_READ,
+    Permissions.VOICE_MANAGE,
 
     // Widget
     Permissions.WIDGET_CHAT,
@@ -292,6 +296,10 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, string[]> = {
     Permissions.NOTIFICATION_READ,
     Permissions.NOTIFICATION_SEND,
     Permissions.NOTIFICATION_MANAGE,
+    Permissions.GDPR_EXPORT,
+    Permissions.GDPR_ERASE,
+    Permissions.VOICE_READ,
+    Permissions.VOICE_MANAGE,
 
     // Widget
     Permissions.WIDGET_CHAT,
@@ -310,6 +318,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, string[]> = {
     // Opportunities — own-scoped only
     Permissions.OPPORTUNITY_READ_OWN,
     Permissions.OPPORTUNITY_WRITE_OWN,
+
+    // Pipeline (read only — to see the board's stages)
+    Permissions.PIPELINE_READ,
 
     // Tasks — own-scoped only
     Permissions.TASK_READ_OWN,

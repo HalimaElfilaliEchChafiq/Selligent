@@ -41,18 +41,15 @@ export default function RegisterPage() {
     setServerError(null);
     try {
       const res = await apiClient.post<{
-        success: boolean;
-        data: {
-          accessToken: string;
-          expiresIn: number;
-          user: {
-            id: string;
-            email: string;
-            firstName: string;
-            lastName: string;
-            role: string;
-            tenantId: string;
-          };
+        accessToken: string;
+        expiresIn: number;
+        user: {
+          id: string;
+          email: string;
+          firstName: string;
+          lastName: string;
+          role: string;
+          tenantId: string;
         };
       }>('/auth/register', {
         firstName: data.firstName,
@@ -62,7 +59,7 @@ export default function RegisterPage() {
         companyName: data.companyName,
       });
 
-      const { accessToken, expiresIn, user } = res.data.data;
+      const { accessToken, expiresIn, user } = res.data;
 
       login(
         {

@@ -12,6 +12,49 @@ import {
 import { Reflector } from '@nestjs/core';
 import { map, Observable } from 'rxjs';
 
+/** Fields that must never leave the API, whatever entity they sit on. */
+const SENSITIVE_KEYS = new Set(['passwordHash', 'mfaSecret']);
+
+/**
+ * Returns a copy of `value` without any SENSITIVE_KEYS, at any depth.
+ * Only plain objects and arrays are walked: Dates, Buffers, streams and
+ * other class instances that are not entities pass through untouched.
+ */
+export function stripSensitiveFields(
+  value: unknown,
+  seen = new WeakMap<object, unknown>(),
+): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return seen.get(value);
+
+  if (Array.isArray(value)) {
+    const out: unknown[] = [];
+    seen.set(value, out);
+    for (const item of value) out.push(stripSensitiveFields(item, seen));
+    return out;
+  }
+
+  const proto = Object.getPrototypeOf(value);
+  const isPlainOrEntity =
+    proto === Object.prototype ||
+    proto === null ||
+    // TypeORM entities are class instances whose own keys are column values
+    (proto.constructor !== Object &&
+      !(value instanceof Date) &&
+      !Buffer.isBuffer(value) &&
+      typeof (value as { pipe?: unknown }).pipe !== 'function' &&
+      typeof (value as { getStream?: unknown }).getStream !== 'function');
+  if (!isPlainOrEntity) return value;
+
+  const out: Record<string, unknown> = {};
+  seen.set(value, out);
+  for (const [key, v] of Object.entries(value)) {
+    if (SENSITIVE_KEYS.has(key)) continue;
+    out[key] = stripSensitiveFields(v, seen);
+  }
+  return out;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -37,7 +80,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
     return next.handle().pipe(
       map((data) => ({
         success: true,
-        data,
+        data: stripSensitiveFields(data) as T,
         meta: {
           timestamp: new Date().toISOString(),
           correlationId: request.correlationId,

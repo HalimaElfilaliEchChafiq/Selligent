@@ -119,7 +119,7 @@ export const pipelineApi = {
     params: ListOpportunitiesParams = {},
   ): Promise<PaginatedOpportunities> => {
     const { data } = await apiClient.get<PaginatedOpportunities>('/opportunities', {
-      params: { pageSize: 200, status: 'open', ...params },
+      params: { pageSize: 100, status: 'open', ...params }, // 100 = API maximum
     });
     return data;
   },

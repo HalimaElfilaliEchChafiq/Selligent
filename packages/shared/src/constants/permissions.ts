@@ -154,6 +154,14 @@ export const Permissions = {
   WIDGET_CHAT: 'widget:chat',
   WIDGET_MANAGE: 'widget:manage',
 
+  // ─── GDPR ────────────────────────────────────────────────────────────────────
+  GDPR_EXPORT: 'gdpr:export',
+  GDPR_ERASE: 'gdpr:erase',
+
+  // ─── Voice AI ────────────────────────────────────────────────────────────────
+  VOICE_READ: 'voice:read',
+  VOICE_MANAGE: 'voice:manage',
+
   // ─── Admin (SaaS-level only) ──────────────────────────────────────────────────
   ADMIN_READ: 'admin:read',
   ADMIN_WRITE: 'admin:write',

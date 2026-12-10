@@ -198,6 +198,14 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'notification:send',
     'notification:manage',
 
+    // GDPR (data subject rights)
+    'gdpr:export',
+    'gdpr:erase',
+
+    // Voice AI
+    'voice:read',
+    'voice:manage',
+
     // Widget
     'widget:chat',
     'widget:manage',
@@ -331,6 +339,14 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'notification:send',
     'notification:manage',
 
+    // GDPR (data subject rights)
+    'gdpr:export',
+    'gdpr:erase',
+
+    // Voice AI
+    'voice:read',
+    'voice:manage',
+
     // Widget
     'widget:chat',
     'widget:manage',
@@ -349,6 +365,9 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     // Opportunities — own-scoped only
     'opportunity:read:own',
     'opportunity:write:own',
+
+    // Pipeline (read only — to see the board's stages)
+    'pipeline:read',
 
     // Tasks — own-scoped only
     'task:read:own',

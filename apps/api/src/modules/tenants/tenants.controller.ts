@@ -56,7 +56,7 @@ export class TenantsController {
    * TenantResolverMiddleware).
    */
   @Get('current')
-  @Permissions('settings:read')
+  // Any member of the company may read its profile (name, currency, timezone…)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Get current tenant profile',
@@ -84,7 +84,7 @@ export class TenantsController {
    * defaultCurrency. All fields are optional — only supplied fields change.
    */
   @Patch('current')
-  @Permissions('settings:write')
+  @Permissions('settings:manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Update current tenant profile',
@@ -120,7 +120,7 @@ export class TenantsController {
    * are preserved. Nested objects (branding, security, etc.) are merged recursively.
    */
   @Patch('current/settings')
-  @Permissions('settings:write')
+  @Permissions('settings:manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Update current tenant settings',

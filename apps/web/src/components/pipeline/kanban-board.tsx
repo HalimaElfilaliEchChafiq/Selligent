@@ -54,7 +54,7 @@ export function KanbanBoard() {
     refetch: refetchOpps,
   } = useOpportunities({
     status: 'open',
-    pageSize: 200,
+    pageSize: 100, // API maximum
     ...filters,
   });
 
@@ -136,7 +136,7 @@ export function KanbanBoard() {
       if (!targetStageId || targetStageId === movedOpportunity.stageId) return;
 
       // ── Optimistic update ───────────────────────────────────────────────
-      const queryKey = pipelineKeys.opportunities({ status: 'open', pageSize: 200, ...filters });
+      const queryKey = pipelineKeys.opportunities({ status: 'open', pageSize: 100, ...filters });
       const previous = queryClient.getQueryData<PaginatedOpportunities>(queryKey);
 
       queryClient.setQueryData<PaginatedOpportunities>(queryKey, (old) => {

@@ -9,10 +9,11 @@ export interface Tenant {
   name: string;
   slug: string;
   logoUrl?: string;
-  plan: 'starter' | 'growth' | 'enterprise';
-  features: string[];
   timezone: string;
-  locale: string;
+  defaultLanguage: string;
+  defaultCurrency: string;
+  /** Tenant settings as returned by GET /tenants/current */
+  settings?: { features?: Record<string, boolean> } & Record<string, unknown>;
 }
 
 interface TenantContextValue {
@@ -37,7 +38,7 @@ export function TenantProvider({ children }: TenantProviderProps) {
     if (!isAuthenticated) return;
     setIsLoading(true);
     try {
-      const { data } = await apiClient.get<Tenant>('/tenant/current');
+      const { data } = await apiClient.get<Tenant>('/tenants/current');
       setTenant(data);
     } catch {
       // Tenant fetch failure is non-critical; auth interceptor handles 401s
@@ -52,7 +53,7 @@ export function TenantProvider({ children }: TenantProviderProps) {
 
   const hasFeature = useCallback(
     (feature: string): boolean => {
-      return tenant?.features.includes(feature) ?? false;
+      return tenant?.settings?.features?.[feature] === true;
     },
     [tenant],
   );
