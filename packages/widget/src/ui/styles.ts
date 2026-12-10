@@ -209,6 +209,7 @@ export function getStyles(primaryColor: string): string {
       color: var(--slg-ai-text);
       border-bottom-left-radius: 4px;
     }
+    .slg-msg-sender { font-size: 11px; font-weight: 600; opacity: 0.7; margin: 0 0 2px 2px; }
     .slg-msg-time {
       font-size: 10px;
       color: var(--slg-text-muted);

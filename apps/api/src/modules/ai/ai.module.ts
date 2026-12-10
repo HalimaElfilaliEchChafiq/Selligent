@@ -44,6 +44,7 @@ import { ToolExecutorService } from './services/tool-executor.service';
 
 import { AiService } from './ai.service';
 
+import { EventsModule } from '../../events/events.module';
 @Module({
   imports: [
     // Entity repositories
@@ -57,6 +58,9 @@ import { AiService } from './ai.service';
 
     // RAG retrieval — exports RetrievalService and EmbeddingService
     KnowledgeBaseModule,
+
+    // Domain events (handoff notifications)
+    EventsModule,
 
     // Real business services behind the agent tools
     ProductsModule,

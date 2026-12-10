@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   MessageSquare,
@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { ChatWindow, type ChatMessage } from '@/components/chat/chat-window';
-import { useWebSocket } from '@/hooks/use-websocket';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -35,11 +34,10 @@ interface Conversation {
   lastMessageAt?: string;
   prospect?: {
     id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    company?: string;
-  };
+    name: string;
+    email: string | null;
+    company?: string | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -47,9 +45,10 @@ interface Conversation {
 interface Message {
   id: string;
   conversationId: string;
-  role: 'user' | 'agent' | 'system';
+  /** user = website visitor, assistant = AI agent or team member */
+  role: 'user' | 'assistant' | 'system';
   content: string;
-  senderName?: string;
+  metadata?: { sentBy?: string; senderName?: string } | null;
   createdAt: string;
 }
 
@@ -85,9 +84,22 @@ async function fetchMessages(conversationId: string, page = 1): Promise<Paginate
 async function sendMessage(conversationId: string, content: string): Promise<Message> {
   const { data } = await apiClient.post<Message>(`/conversations/${conversationId}/messages`, {
     content,
-    role: 'user',
   });
   return data;
+}
+
+async function resumeAi(id: string): Promise<void> {
+  await apiClient.patch(`/conversations/${id}/resume-ai`);
+}
+
+function initials(name?: string | null): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  return parts.length
+    ? parts
+        .slice(0, 2)
+        .map((p) => p[0]!.toUpperCase())
+        .join('')
+    : '??';
 }
 
 async function closeConversation(id: string): Promise<void> {
@@ -109,16 +121,15 @@ export default function ConversationsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
-  const [isTyping, setIsTyping] = useState(false);
-
-  // WebSocket for real-time
-  const { socket, isConnected } = useWebSocket({ namespace: '/conversations' });
+  // Near-real-time refresh: the inbox and the open conversation are polled.
+  const isConnected = true;
 
   // ── Fetch conversations list ──
   const { data: conversationsData, isLoading: listLoading } = useQuery({
     queryKey: ['conversations', statusFilter, search],
     queryFn: () =>
       fetchConversations({ status: statusFilter || undefined, search: search || undefined }),
+    refetchInterval: 5000,
   });
   const conversations = conversationsData?.data ?? [];
 
@@ -127,15 +138,29 @@ export default function ConversationsPage() {
     queryKey: ['messages', selectedId],
     queryFn: () => fetchMessages(selectedId!),
     enabled: !!selectedId,
+    refetchInterval: 3000,
   });
-  const messages: ChatMessage[] = (messagesData?.data ?? []).map((m) => ({
-    id: m.id,
-    role: m.role,
-    content: m.content,
-    timestamp: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    senderName: m.senderName ?? (m.role === 'agent' ? 'AI Agent' : undefined),
-    status: 'delivered' as const,
-  }));
+  const selectedProspectName =
+    conversations.find((c) => c.id === selectedId)?.prospect?.name ?? 'Visitor';
+  // Seen from the team: AI and team replies on the right, the visitor on the left.
+  const messages: ChatMessage[] = (messagesData?.data ?? [])
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({
+      id: m.id,
+      role: m.role === 'user' ? ('agent' as const) : ('user' as const),
+      content: m.content,
+      timestamp: new Date(m.createdAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      senderName:
+        m.role === 'user'
+          ? selectedProspectName
+          : m.metadata?.sentBy === 'human'
+            ? (m.metadata.senderName ?? 'Team')
+            : 'AI Agent',
+      status: 'delivered' as const,
+    }));
 
   // ── Send message mutation ──
   const sendMutation = useMutation({
@@ -144,6 +169,12 @@ export default function ConversationsPage() {
       queryClient.invalidateQueries({ queryKey: ['messages', selectedId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
+  });
+
+  // ── Hand back to the AI ──
+  const resumeMutation = useMutation({
+    mutationFn: (id: string) => resumeAi(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['conversations'] }),
   });
 
   // ── Close conversation mutation ──
@@ -155,41 +186,15 @@ export default function ConversationsPage() {
     },
   });
 
-  // ── WebSocket real-time listeners ──
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleNewMessage = (msg: Message) => {
-      queryClient.invalidateQueries({ queryKey: ['messages', msg.conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    };
-    const handleTyping = (data: { conversationId: string }) => {
-      if (data.conversationId === selectedId) {
-        setIsTyping(true);
-        setTimeout(() => setIsTyping(false), 3000);
-      }
-    };
-
-    socket.on('message:new', handleNewMessage);
-    socket.on('agent:typing', handleTyping);
-
-    return () => {
-      socket.off('message:new', handleNewMessage);
-      socket.off('agent:typing', handleTyping);
-    };
-  }, [socket, selectedId, queryClient]);
-
   const selectedConversation = conversations.find((c) => c.id === selectedId);
 
   const handleSend = useCallback(
     (content: string) => {
       if (selectedId) {
         sendMutation.mutate(content);
-        // Emit typing event via websocket
-        socket?.emit('message:send', { conversationId: selectedId, content });
       }
     },
-    [selectedId, sendMutation, socket],
+    [selectedId, sendMutation],
   );
 
   return (
@@ -252,9 +257,7 @@ export default function ConversationsPage() {
             <div className="p-2 space-y-0.5">
               {conversations.map((conv) => {
                 const prospect = conv.prospect;
-                const name = prospect
-                  ? `${prospect.firstName} ${prospect.lastName}`
-                  : 'Unknown Prospect';
+                const name = prospect?.name ?? 'Unknown Prospect';
                 const cfg = statusConfig[conv.status] ?? statusConfig.active;
                 const isSelected = conv.id === selectedId;
 
@@ -271,7 +274,7 @@ export default function ConversationsPage() {
                   >
                     <div className="flex items-start gap-3">
                       <div className="w-9 h-9 rounded-full bg-[hsl(var(--primary)/0.12)] flex items-center justify-center text-[var(--color-primary)] shrink-0 text-xs font-bold">
-                        {prospect ? prospect.firstName[0] + prospect.lastName[0] : '??'}
+                        {initials(prospect?.name)}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
@@ -316,16 +319,11 @@ export default function ConversationsPage() {
             <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-full bg-[hsl(var(--primary)/0.12)] flex items-center justify-center text-[var(--color-primary)] text-xs font-bold">
-                  {selectedConversation.prospect
-                    ? selectedConversation.prospect.firstName[0] +
-                      selectedConversation.prospect.lastName[0]
-                    : '??'}
+                  {initials(selectedConversation.prospect?.name)}
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-[var(--color-text)]">
-                    {selectedConversation.prospect
-                      ? `${selectedConversation.prospect.firstName} ${selectedConversation.prospect.lastName}`
-                      : 'Unknown'}
+                    {selectedConversation.prospect?.name ?? 'Unknown'}
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)]">
                     {selectedConversation.prospect?.email} · {selectedConversation.channel}
@@ -333,7 +331,18 @@ export default function ConversationsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {selectedConversation.status === 'active' && (
+                {selectedConversation.status === 'transferred' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => resumeMutation.mutate(selectedId)}
+                    disabled={resumeMutation.isPending}
+                  >
+                    <Bot className="w-4 h-4 mr-1" />
+                    Hand back to AI
+                  </Button>
+                )}
+                {selectedConversation.status !== 'closed' && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -359,15 +368,17 @@ export default function ConversationsPage() {
               ) : (
                 <ChatWindow
                   messages={messages}
-                  isTyping={isTyping}
+                  isTyping={false}
                   onSend={handleSend}
                   isLoading={sendMutation.isPending}
-                  title={
-                    selectedConversation.prospect
-                      ? `${selectedConversation.prospect.firstName} ${selectedConversation.prospect.lastName}`
-                      : 'Chat'
+                  title={selectedConversation.prospect?.name ?? 'Chat'}
+                  subtitle={
+                    selectedConversation.status === 'transferred'
+                      ? 'You have taken over — the AI is paused'
+                      : selectedConversation.status === 'active'
+                        ? 'AI agent answering — send a message to take over'
+                        : 'Closed'
                   }
-                  subtitle={selectedConversation.status}
                   className="h-full border-0 shadow-none rounded-none"
                 />
               )}

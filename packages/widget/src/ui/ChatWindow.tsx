@@ -21,6 +21,15 @@ interface DisplayMessage {
   content: string;
   createdAt?: string;
   streaming?: boolean;
+  senderName?: string;
+}
+
+/** Display name of a team member's reply (human takeover), if any. */
+function humanSender(m: ChatMessage): string | undefined {
+  if (m.sentBy === 'human' || m.metadata?.sentBy === 'human') {
+    return m.senderName ?? m.metadata?.senderName ?? 'Conseiller';
+  }
+  return undefined;
 }
 
 export function ChatWindow({ connection, config, conversationId, onRequestConversation }: Props) {
@@ -79,6 +88,28 @@ export function ChatWindow({ connection, config, conversationId, onRequestConver
       }),
     );
 
+    // Replies written by a team member from the dashboard (human takeover)
+    cleanups.push(
+      connection.onMessage((m) => {
+        const sender = humanSender(m);
+        if (m.role !== 'assistant' || !sender) return;
+        setMessages((prev) =>
+          prev.some((x) => x.id === m.id)
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: m.id,
+                  role: 'assistant',
+                  content: m.content,
+                  createdAt: m.createdAt,
+                  senderName: sender,
+                },
+              ],
+        );
+      }),
+    );
+
     return () => cleanups.forEach((fn) => fn());
   }, [connection, isOpen]);
 
@@ -102,6 +133,7 @@ export function ChatWindow({ connection, config, conversationId, onRequestConver
               role: m.role as 'user' | 'assistant',
               content: m.content,
               createdAt: m.createdAt,
+              senderName: humanSender(m),
             })),
         );
       });
@@ -124,6 +156,7 @@ export function ChatWindow({ connection, config, conversationId, onRequestConver
               role: m.role as 'user' | 'assistant',
               content: m.content,
               createdAt: m.createdAt,
+              senderName: humanSender(m),
             })),
         );
         // Show greeting if no history
@@ -248,6 +281,7 @@ export function ChatWindow({ connection, config, conversationId, onRequestConver
               content={msg.content}
               createdAt={msg.createdAt}
               agentAvatar={config.avatarUrl}
+              senderName={msg.senderName}
             />
           ))}
           {isStreaming && !messages.some((m) => m.streaming) && (

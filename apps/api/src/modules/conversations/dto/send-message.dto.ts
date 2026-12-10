@@ -28,3 +28,16 @@ export class JoinConversationDto {
   @IsUUID()
   conversationId!: string;
 }
+
+/** Reply written by a team member from the dashboard (human takeover). */
+export class AgentReplyDto {
+  @ApiProperty({
+    description: 'Message content',
+    minLength: 1,
+    maxLength: 4000,
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(4000)
+  content!: string;
+}

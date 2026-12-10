@@ -3,6 +3,8 @@ import { h } from 'preact';
 
 interface Props {
   role: 'user' | 'assistant';
+  /** Name of the team member, for replies written by a human. */
+  senderName?: string;
   content: string;
   createdAt?: string;
   agentAvatar?: string | null;
@@ -48,12 +50,14 @@ function renderContent(content: string) {
   return parts;
 }
 
-export function MessageBubble({ role, content, createdAt, agentAvatar }: Props) {
+export function MessageBubble({ role, content, createdAt, agentAvatar, senderName }: Props) {
   return (
     <div class={`slg-msg ${role}`}>
       {role === 'assistant' && (
         <div class="slg-msg-avatar">
-          {agentAvatar ? (
+          {senderName ? (
+            '👤'
+          ) : agentAvatar ? (
             <img
               src={agentAvatar}
               alt="Agent"
@@ -67,6 +71,7 @@ export function MessageBubble({ role, content, createdAt, agentAvatar }: Props) 
         </div>
       )}
       <div>
+        {senderName && <div class="slg-msg-sender">{senderName}</div>}
         <div class="slg-msg-bubble">{renderContent(content)}</div>
         {createdAt && <div class="slg-msg-time">{formatTime(createdAt)}</div>}
       </div>

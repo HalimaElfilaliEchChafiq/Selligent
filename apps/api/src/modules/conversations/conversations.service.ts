@@ -4,7 +4,12 @@
  * Tenant isolation: every query includes tenantId in the WHERE clause.
  * AI processing is NOT done here — that's the gateway's responsibility.
  */
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -72,7 +77,7 @@ export class ConversationsService {
     const qb = this.conversationRepo
       .createQueryBuilder('conv')
       .where('conv.tenant_id = :tenantId', { tenantId })
-      .orderBy('conv.updated_at', 'DESC')
+      .orderBy('conv.updatedAt', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize);
 
@@ -93,7 +98,39 @@ export class ConversationsService {
       });
     }
 
+    qb.leftJoin('conv.prospect', 'prospect').addSelect([
+      'prospect.id',
+      'prospect.name',
+      'prospect.email',
+      'prospect.company',
+    ]);
+
     const [items, total] = await qb.getManyAndCount();
+
+    // Last visible message of each conversation, for the inbox preview.
+    if (items.length > 0) {
+      const rows = (await this.messageRepo.query(
+        `SELECT DISTINCT ON (conversation_id) conversation_id, content, created_at
+         FROM messages
+         WHERE conversation_id = ANY($1) AND is_hidden = false
+         ORDER BY conversation_id, created_at DESC`,
+        [items.map((c) => c.id)],
+      )) as Array<{
+        conversation_id: string;
+        content: string;
+        created_at: Date;
+      }>;
+      const last = new Map(rows.map((r) => [r.conversation_id, r]));
+      for (const conv of items) {
+        const row = last.get(conv.id);
+        if (row) {
+          Object.assign(conv, {
+            lastMessage: row.content.slice(0, 140),
+            lastMessageAt: row.created_at,
+          });
+        }
+      }
+    }
     return { items, total, page, pageSize };
   }
 
@@ -211,6 +248,77 @@ export class ConversationsService {
       ...conversation,
       status: ConversationStatus.TRANSFERRED,
       assignedToId,
+    };
+  }
+
+  // ─── Human takeover ────────────────────────────────────────────────────────
+
+  /**
+   * A team member replies in the conversation. The AI stops answering
+   * (status TRANSFERRED) until the conversation is handed back with resumeAi.
+   */
+  async addAgentReply(
+    conversationId: string,
+    tenantId: string,
+    agent: { id: string; firstName?: string; lastName?: string },
+    content: string,
+  ): Promise<Message> {
+    const conversation = await this.findById(conversationId, tenantId);
+    if (conversation.status === ConversationStatus.CLOSED) {
+      throw new BadRequestException({
+        message: 'Conversation is closed',
+        error: 'CONVERSATION_CLOSED',
+      });
+    }
+
+    await this.conversationRepo.update(conversationId, {
+      status: ConversationStatus.TRANSFERRED,
+      aiHandled: false,
+      assignedToId: conversation.assignedToId ?? agent.id,
+    });
+
+    const senderName =
+      [agent.firstName, agent.lastName].filter(Boolean).join(' ').trim() ||
+      'Conseiller';
+    return this.addMessage(
+      conversationId,
+      tenantId,
+      MessageRole.ASSISTANT,
+      content.trim(),
+      { sentBy: 'human', agentId: agent.id, senderName },
+    );
+  }
+
+  /** True when a team member has taken over (the AI must not answer). */
+  async isHumanHandled(
+    conversationId: string,
+    tenantId: string,
+  ): Promise<boolean> {
+    const conv = await this.conversationRepo.findOne({
+      where: { id: conversationId, tenantId },
+      select: ['id', 'status', 'aiHandled'],
+    });
+    return (
+      !!conv &&
+      conv.status === ConversationStatus.TRANSFERRED &&
+      conv.aiHandled === false
+    );
+  }
+
+  /** Hand the conversation back to the AI agent. */
+  async resumeAi(
+    conversationId: string,
+    tenantId: string,
+  ): Promise<Conversation> {
+    const conversation = await this.findById(conversationId, tenantId);
+    await this.conversationRepo.update(conversationId, {
+      status: ConversationStatus.ACTIVE,
+      aiHandled: true,
+    });
+    return {
+      ...conversation,
+      status: ConversationStatus.ACTIVE,
+      aiHandled: true,
     };
   }
 

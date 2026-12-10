@@ -47,7 +47,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConversationsService } from './conversations.service';
 import { AiService } from '../ai/ai.service';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
-import { MessageRole } from './entities/message.entity';
+import { Message, MessageRole } from './entities/message.entity';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 // NestJS WebSocket socket type. Using `any` avoids the socket.io direct import
@@ -258,6 +258,26 @@ export class ConversationsGateway
       return;
     }
 
+    // A team member has taken over: store the visitor message, show it to
+    // the room and let the human answer — the AI stays silent.
+    const humanMode = await this.conversationsService.isHumanHandled(
+      conversationId,
+      user.tenantId,
+    );
+    if (humanMode) {
+      const saved = await this.conversationsService.addMessage(
+        conversationId,
+        user.tenantId,
+        MessageRole.USER,
+        content.trim(),
+      );
+      this.server.to(conversationId).emit('messageCreated', { message: saved });
+      this.server
+        .to(conversationId)
+        .emit('aiResponseDone', { conversationId, fullText: '' });
+      return;
+    }
+
     // Broadcast the user message to other room participants (e.g. an agent
     // watching from the dashboard). It is persisted by AiService below, which
     // also adds it to the LLM history — saving it here too duplicated it.
@@ -328,6 +348,21 @@ export class ConversationsGateway
         { model: 'error-fallback' },
       );
     }
+  }
+
+  /** Push a reply written from the dashboard to everyone in the room. */
+  pushAgentMessage(conversationId: string, message: Message): void {
+    this.server.to(conversationId).emit('messageCreated', {
+      message: {
+        id: message.id,
+        conversationId,
+        role: message.role,
+        content: message.content,
+        senderName: message.metadata?.['senderName'],
+        sentBy: 'human',
+        createdAt: message.createdAt,
+      },
+    });
   }
 
   // ─── typing ─────────────────────────────────────────────────────────────

@@ -15,6 +15,10 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   createdAt: string;
+  /** Set when a team member wrote the message from the dashboard. */
+  senderName?: string;
+  sentBy?: 'human';
+  metadata?: { senderName?: string; sentBy?: string };
 }
 
 export type ChunkCallback = (chunk: string, done: boolean) => void;

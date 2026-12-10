@@ -26,6 +26,8 @@ import {
 } from '@nestjs/swagger';
 
 import { ConversationsService } from './conversations.service';
+import { ConversationsGateway } from './conversations.gateway';
+import { AgentReplyDto } from './dto/send-message.dto';
 import { CreateConversationDto } from './dto/create-conversation.dto';
 import {
   ListConversationsDto,
@@ -40,7 +42,10 @@ import { User } from '../users/entities/user.entity';
 @Controller('conversations')
 @ApiBearerAuth('accessToken')
 export class ConversationsController {
-  constructor(private readonly conversationsService: ConversationsService) {}
+  constructor(
+    private readonly conversationsService: ConversationsService,
+    private readonly gateway: ConversationsGateway,
+  ) {}
 
   // ─── Create ────────────────────────────────────────────────────────────────
 
@@ -107,6 +112,45 @@ export class ConversationsController {
     @Query() query: GetMessagesDto,
   ) {
     return this.conversationsService.getMessages(id, tenantId, query);
+  }
+
+  // ─── Human takeover ────────────────────────────────────────────────────────
+
+  @Post(':id/messages')
+  @Permissions('conversation:write')
+  @ApiOperation({
+    summary: 'Reply as a team member (human takeover)',
+    description:
+      'Saves the reply, pushes it live to the visitor and stops the AI ' +
+      'from answering until the conversation is handed back.',
+  })
+  @ApiParam({ name: 'id', description: 'Conversation UUID' })
+  async reply(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: User,
+    @Body() dto: AgentReplyDto,
+  ) {
+    const message = await this.conversationsService.addAgentReply(
+      id,
+      tenantId,
+      user,
+      dto.content,
+    );
+    this.gateway.pushAgentMessage(id, message);
+    return message;
+  }
+
+  @Patch(':id/resume-ai')
+  @Permissions('conversation:transfer')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hand the conversation back to the AI agent' })
+  @ApiParam({ name: 'id', description: 'Conversation UUID' })
+  async resumeAi(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentTenant() tenantId: string,
+  ) {
+    return this.conversationsService.resumeAi(id, tenantId);
   }
 
   // ─── Close ─────────────────────────────────────────────────────────────────

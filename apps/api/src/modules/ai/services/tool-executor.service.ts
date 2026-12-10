@@ -61,6 +61,8 @@ const WHITELISTED_TOOLS = new Set([
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+import { EventBusService } from '../../../events/event-bus.service';
+import { EventTypes } from '../../../events/event-types';
 @Injectable()
 export class ToolExecutorService {
   private readonly logger = new Logger(ToolExecutorService.name);
@@ -78,6 +80,7 @@ export class ToolExecutorService {
     private readonly quotesService: QuotesService,
     private readonly appointmentsService: AppointmentsService,
     private readonly configService: ConfigService,
+    private readonly eventBus: EventBusService,
   ) {}
 
   /**
@@ -513,6 +516,46 @@ export class ToolExecutorService {
     this.logger.log(
       `Conversation ${context.conversationId} transferred to human. Reason: ${args.reason}`,
     );
+
+    // Notify the advisor in charge of the prospect, or the company admins.
+    try {
+      const rows = (await this.conversationRepo.query(
+        `SELECT COALESCE(c.assigned_to_id, p.assigned_to_id) AS owner,
+                p.name AS prospect_name
+         FROM conversations c LEFT JOIN prospects p ON p.id = c.prospect_id
+         WHERE c.id = $1 AND c.tenant_id = $2`,
+        [context.conversationId, context.tenantId],
+      )) as Array<{ owner: string | null; prospect_name: string | null }>;
+      const owner = rows[0]?.owner;
+      const targets = owner
+        ? [owner]
+        : (
+            (await this.conversationRepo.query(
+              `SELECT id FROM users WHERE tenant_id = $1
+                 AND role = 'company_admin' AND status = 'active'
+                 AND deleted_at IS NULL`,
+              [context.tenantId],
+            )) as Array<{ id: string }>
+          ).map((u) => u.id);
+      for (const targetUserId of targets) {
+        this.eventBus.publish({
+          type: EventTypes.CONVERSATION.HANDOFF_REQUESTED,
+          occurredAt: new Date().toISOString(),
+          tenantId: context.tenantId,
+          payload: {
+            targetUserId,
+            transferredByName: 'Agent IA',
+            prospectName: rows[0]?.prospect_name ?? undefined,
+            conversationId: context.conversationId,
+            reason: args.reason,
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Handoff notification failed: ${(err as Error).message}`,
+      );
+    }
 
     return {
       success: true,
