@@ -12,13 +12,13 @@
  *  GET    /prospects/export           — Export to CSV                                 [prospect:read]
  *  GET    /prospects/:id              — Get prospect with full history timeline       [prospect:read]
  *  POST   /prospects                  — Create (auto language + AI score)             [prospect:write]
- *  POST   /prospects/import           — Import from CSV                              [prospect:manage]
+ *  POST   /prospects/import           — Import from CSV                              [prospect:import]
  *  POST   /prospects/:id/notes        — Add note                                     [prospect:write]
- *  POST   /prospects/:id/merge        — Merge duplicate                              [prospect:manage]
+ *  POST   /prospects/:id/merge        — Merge duplicate                              [prospect:delete]
  *  PATCH  /prospects/:id              — Update prospect                              [prospect:write]
- *  PATCH  /prospects/:id/assign       — Assign to commercial user                    [prospect:manage]
- *  DELETE /prospects/:id              — Soft delete                                  [prospect:manage]
- *  DELETE /prospects/:id/anonymize    — GDPR anonymization                           [prospect:manage]
+ *  PATCH  /prospects/:id/assign       — Assign to commercial user                    [prospect:assign]
+ *  DELETE /prospects/:id              — Soft delete                                  [prospect:delete]
+ *  DELETE /prospects/:id/anonymize    — GDPR anonymization                           [gdpr:erase]
  *
  * IMPORTANT: Static routes (import, export) are registered BEFORE :id param routes
  * to avoid NestJS treating "import"/"export" as a UUID parameter.
@@ -104,7 +104,7 @@ export class ProspectsController {
   // ─────────────────────────────────────────────────────────────────────────────
 
   @Post('import')
-  @Permissions('prospect:manage')
+  @Permissions('prospect:import')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
@@ -293,7 +293,7 @@ export class ProspectsController {
   // ─────────────────────────────────────────────────────────────────────────────
 
   @Patch(':id/assign')
-  @Permissions('prospect:manage')
+  @Permissions('prospect:assign')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Assign prospect to a commercial user',
@@ -321,7 +321,7 @@ export class ProspectsController {
   // ─────────────────────────────────────────────────────────────────────────────
 
   @Post(':id/merge')
-  @Permissions('prospect:manage')
+  @Permissions('prospect:delete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Merge a duplicate prospect',
@@ -363,7 +363,7 @@ export class ProspectsController {
   // ─────────────────────────────────────────────────────────────────────────────
 
   @Delete(':id/anonymize')
-  @Permissions('prospect:manage')
+  @Permissions('gdpr:erase')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Anonymize prospect (GDPR)',

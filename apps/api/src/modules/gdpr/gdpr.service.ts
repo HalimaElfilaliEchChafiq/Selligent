@@ -124,17 +124,61 @@ export class GdprService {
     }
 
     const token = crypto.randomBytes(8).toString('hex');
+    const erasedMessage = '[Contenu supprimé — RGPD / erased — GDPR]';
 
-    // Anonymise PII fields — preserve aggregate/analytical non-personal fields
-    await this.prospectRepo.update(prospect.id, {
-      name: `[Deleted-${token}]`,
-      email: null,
-      phone: null,
-      company: null,
-      city: null,
-      country: null,
-      language: null,
-      // Preserve: source, status, aiScore, createdAt (for analytics)
+    // Personal data also lives outside the prospect row: chat messages (the
+    // visitor types their email and phone), BANT evidence, IP addresses,
+    // notes, signatures... Erase all of it in one transaction.
+    await this.prospectRepo.manager.transaction(async (em) => {
+      const q = (sql: string, params: unknown[] = [prospect.id, tenantId]) =>
+        em.query(sql, params);
+
+      await q(
+        `UPDATE prospects SET name = $3, email = NULL, phone = NULL, company = NULL,
+           city = NULL, country = NULL, language = NULL, job_title = NULL,
+           linkedin_url = NULL, website = NULL, metadata = '{}'::jsonb
+         WHERE id = $1 AND tenant_id = $2`,
+        [prospect.id, tenantId, `[Deleted-${token}]`],
+      );
+      await q(
+        `UPDATE messages SET content = $3, metadata = '{}'::jsonb
+         WHERE conversation_id IN (SELECT id FROM conversations WHERE prospect_id = $1 AND tenant_id = $2)`,
+        [prospect.id, tenantId, erasedMessage],
+      );
+      await q(
+        `UPDATE conversations SET subject = NULL, summary = NULL, metadata = '{}'::jsonb
+         WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE prospect_notes SET content = $3 WHERE prospect_id = $1 AND tenant_id = $2`,
+        [prospect.id, tenantId, erasedMessage],
+      );
+      await q(
+        `UPDATE email_events SET recipient_email = 'erased@gdpr.invalid', ip_address = NULL, user_agent = NULL
+         WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE visitors SET fingerprint = NULL, ip_address = NULL, user_agent = NULL, city = NULL,
+           country = NULL, referrer_url = NULL, landing_page = NULL, metadata = '{}'::jsonb
+         WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE appointments SET description = NULL, location = NULL WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE activities SET description = NULL WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE tasks SET description = NULL WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE quotes SET metadata = metadata - 'signature' - 'notes' WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      await q(
+        `UPDATE call_recordings SET transcript = NULL, summary = NULL, from_number = 'erased', to_number = 'erased'
+         WHERE prospect_id = $1 AND tenant_id = $2`,
+      );
+      // email_consents are kept: the record of an opt-out is a legal proof
     });
 
     this.logger.log(`GDPR erasure completed for prospect`, {
@@ -152,6 +196,17 @@ export class GdprService {
         'city',
         'country',
         'language',
+        'jobTitle',
+        'linkedinUrl',
+        'website',
+        'metadata',
+        'conversation messages',
+        'notes',
+        'email events',
+        'visitor records',
+        'appointment details',
+        'quote signatures',
+        'call transcripts',
       ],
     };
   }

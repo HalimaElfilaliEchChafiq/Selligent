@@ -321,13 +321,18 @@ export class CsvService {
         if (value === null || value === undefined) return '';
 
         let str = '';
-        if (typeof value === 'object') {
+        if (value instanceof Date) {
+          str = value.toISOString();
+        } else if (typeof value === 'object') {
           str = JSON.stringify(value);
         } else if (typeof value === 'string') {
           str = value;
         } else if (typeof value === 'number' || typeof value === 'boolean') {
           str = String(value);
         }
+        // Spreadsheet formula injection: a value typed by a website visitor
+        // such as "=HYPERLINK(...)" must not run when the file is opened
+        if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
         // Escape CSV values containing commas, quotes, or newlines
         if (str.includes(',') || str.includes('"') || str.includes('\n')) {
           return `"${str.replace(/"/g, '""')}"`;
