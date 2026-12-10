@@ -39,7 +39,20 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
 
-    // Global notification handler
+    // Notifications pushed by the API (InAppDispatcher emits 'newNotification')
+    socket.on(
+      'newNotification',
+      (payload: { title: string; body?: string; actionUrl?: string }) => {
+        addNotification({
+          type: 'info',
+          title: payload.title,
+          message: payload.body ?? '',
+          href: payload.actionUrl,
+        });
+      },
+    );
+
+    // Legacy event name kept for compatibility
     socket.on(
       'notification',
       (payload: {
@@ -58,6 +71,7 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
       socket.off('connect');
       socket.off('disconnect');
       socket.off('notification');
+      socket.off('newNotification');
       destroySocketClient('/notifications');
       setIsConnected(false);
     };

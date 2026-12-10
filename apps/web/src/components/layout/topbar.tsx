@@ -42,7 +42,7 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 export function Topbar() {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useUiStore();
-  const { unreadCount } = useNotificationStore();
+  const { unreadCount, notifications, markAsRead, markAllAsRead } = useNotificationStore();
   const [searchFocused, setSearchFocused] = useState(false);
 
   const ThemeIcon = THEME_ICONS[theme];
@@ -131,13 +131,35 @@ export function Topbar() {
           )}
         >
           <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-          <div className="px-3 py-6 text-center">
-            <p className="text-sm text-[var(--color-text-muted)]">
-              {unreadCount === 0
-                ? "You're all caught up 🎉"
-                : `${unreadCount} unread notification${unreadCount > 1 ? 's' : ''}`}
-            </p>
-          </div>
+          {notifications.length === 0 ? (
+            <div className="px-3 py-6 text-center">
+              <p className="text-sm text-[var(--color-text-muted)]">You're all caught up 🎉</p>
+            </div>
+          ) : (
+            <>
+              {notifications.slice(0, 6).map((n) => (
+                <DropdownMenuItem
+                  key={n.id}
+                  onClick={() => {
+                    markAsRead(n.id);
+                    if (n.href) window.location.assign(n.href);
+                  }}
+                >
+                  <span className="flex flex-col gap-0.5 max-w-[260px]">
+                    <span className={cn('text-sm', !n.read && 'font-semibold')}>{n.title}</span>
+                    {n.message && (
+                      <span className="text-xs text-[var(--color-text-muted)] line-clamp-2">
+                        {n.message}
+                      </span>
+                    )}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+              {unreadCount > 0 && (
+                <DropdownMenuItem onClick={markAllAsRead}>Mark all as read</DropdownMenuItem>
+              )}
+            </>
+          )}
         </DropdownMenuRoot>
 
         {/* User menu */}
