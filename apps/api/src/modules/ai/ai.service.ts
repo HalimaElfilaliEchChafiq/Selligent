@@ -102,6 +102,7 @@ export interface ProcessMessageResult {
   qualificationScore?: number;
 }
 
+import { dateHints, extractContact } from './services/message-hints';
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -727,6 +728,9 @@ export class AiService {
       `Calendar (use it to convert relative dates): ${this.nextDays(timezone, 14)}\n` +
       `Already known about the customer: ${known.length ? known.join(', ') : 'nothing'}`;
 
+    // Relative dates are computed by code: small models get them wrong
+    const hints = dateHints(last?.content ?? '', timezone);
+
     const calls: ToolCall[] = [];
     try {
       const stream = this.modelRouter.route(TaskType.COMPLEX_CONVERSATION, {
@@ -738,7 +742,10 @@ export class AiService {
               (transcript
                 ? `Earlier in the conversation:\n${transcript}\n\n`
                 : '') +
-              `LAST CUSTOMER MESSAGE (decide for this one):\n${last?.content ?? ''}`,
+              `LAST CUSTOMER MESSAGE (decide for this one):\n${last?.content ?? ''}` +
+              (hints.length
+                ? `\n\nDates mentioned (computed, use them): ${hints.join('; ')}`
+                : ''),
           },
         ],
         tools: AGENT_TOOLS,
@@ -750,6 +757,23 @@ export class AiService {
       }
     } catch (err) {
       this.logger.warn(`Tool planning failed: ${(err as Error).message}`);
+    }
+    // Contact details typed in the message are saved even if the model
+    // forgot to (the executor still checks they appear in the message).
+    if (!calls.some((c) => c.name === 'save_contact_info')) {
+      const contact = extractContact(last?.content ?? '');
+      const missing = Object.fromEntries(
+        Object.entries(contact).filter(
+          ([k]) => !known.some((x) => String(x).startsWith(`${k}=`)),
+        ),
+      );
+      if (Object.keys(missing).length > 0) {
+        calls.unshift({
+          id: 'auto-contact',
+          name: 'save_contact_info',
+          arguments: missing,
+        });
+      }
     }
     if (calls.length) {
       this.logger.log(`Planned tools: ${calls.map((c) => c.name).join(', ')}`);
