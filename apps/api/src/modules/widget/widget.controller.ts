@@ -5,13 +5,23 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Ip,
+  Patch,
   Post,
   Headers,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { UpdateWidgetConfigDto } from './dto/update-widget-config.dto';
+import { Permissions } from '../../common/decorators/permissions.decorator';
+import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 
 import { WidgetService } from './widget.service';
 import { WidgetInitDto } from './dto/widget-init.dto';
@@ -46,5 +56,48 @@ export class WidgetController {
     @Headers('user-agent') userAgent: string,
   ) {
     return this.widgetService.init(dto, ip, userAgent);
+  }
+
+  // ─── Visitor conversation ────────────────────────────────────────────────
+
+  @Post('conversation')
+  @Public() // authenticated by the widget JWT, not a user session
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Start a widget conversation',
+    description:
+      'Requires the widget JWT returned by /widget/init (Authorization: Bearer). ' +
+      'Creates an anonymous website-visitor prospect on first contact.',
+  })
+  async createConversation(@Headers('authorization') authorization?: string) {
+    const token = authorization?.replace(/^Bearer\s+/i, '');
+    return this.widgetService.createConversation(token);
+  }
+
+  // ─── Configuration (dashboard) ───────────────────────────────────────────
+
+  @Get('config')
+  @ApiBearerAuth('accessToken')
+  @Permissions('widget:manage')
+  @ApiOperation({
+    summary: "Get the tenant's widget configuration",
+    description:
+      'Created with defaults on first access. The embed key is "pk_<tenantId>".',
+  })
+  async getConfig(@CurrentTenant() tenantId: string) {
+    const config = await this.widgetService.getOrCreateConfig(tenantId);
+    return { ...config, apiKey: `pk_${tenantId}` };
+  }
+
+  @Patch('config')
+  @ApiBearerAuth('accessToken')
+  @Permissions('widget:manage')
+  @ApiOperation({ summary: "Update the tenant's widget configuration" })
+  async updateConfig(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: UpdateWidgetConfigDto,
+  ) {
+    const config = await this.widgetService.updateConfig(tenantId, dto);
+    return { ...config, apiKey: `pk_${tenantId}` };
   }
 }

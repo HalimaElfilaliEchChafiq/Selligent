@@ -16,6 +16,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 import { AiModule } from '../ai/ai.module';
+import { Tenant } from '../tenants/entities/tenant.entity';
+import { WidgetConfig } from '../widget/entities/widget-config.entity';
 import { Conversation } from './entities/conversation.entity';
 import { Message } from './entities/message.entity';
 
@@ -26,7 +28,7 @@ import { ConversationsGateway } from './conversations.gateway';
 @Module({
   imports: [
     // ── Repositories ─────────────────────────────────────────────────────
-    TypeOrmModule.forFeature([Conversation, Message]),
+    TypeOrmModule.forFeature([Conversation, Message, Tenant, WidgetConfig]),
 
     // ── AI streaming ─────────────────────────────────────────────────────
     AiModule,

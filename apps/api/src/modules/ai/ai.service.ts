@@ -68,6 +68,8 @@ export interface ProcessMessageParams {
   taskType?: TaskType;
   /** Optional tenant display name for prompt */
   tenantName?: string;
+  /** Optional name the agent introduces itself with */
+  agentName?: string;
   /** Optional tenant-specific rules/policies for prompt */
   tenantRules?: string;
 }
@@ -116,6 +118,7 @@ export class AiService {
       userMessage,
       taskType = TaskType.COMPLEX_CONVERSATION,
       tenantName = 'Selligent',
+      agentName,
       tenantRules,
     } = params;
 
@@ -163,6 +166,7 @@ export class AiService {
     // ── Step 5: Build system prompt ──────────────────────────────────────────
     const systemPrompt = this.promptService.build({
       tenantName,
+      agentName,
       ragChunks,
       tenantRules,
     });

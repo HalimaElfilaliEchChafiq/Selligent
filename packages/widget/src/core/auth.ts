@@ -42,15 +42,18 @@ export async function initWidget(apiKey: string, apiBase: string): Promise<InitR
 
   if (!response.ok) {
     clearToken();
-    const err = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    throw new Error((err.message as string) ?? `Widget init failed (${response.status})`);
+    const err = (await response.json().catch(() => ({}))) as {
+      message?: string;
+      error?: { message?: string };
+    };
+    throw new Error(err.error?.message ?? err.message ?? `Widget init failed (${response.status})`);
   }
 
-  const data = (await response.json()) as {
+  const data = unwrap<{
     widgetJwt: string;
     visitorId: string;
     config: WidgetConfig;
-  };
+  }>(await response.json());
 
   // Persist for future visits
   saveVisitorId(data.visitorId);
@@ -61,6 +64,14 @@ export async function initWidget(apiKey: string, apiBase: string): Promise<InitR
     visitorId: data.visitorId,
     config: data.config,
   };
+}
+
+/** The API wraps successful payloads in { success, data, meta } */
+export function unwrap<T>(body: unknown): T {
+  if (body && typeof body === 'object' && 'success' in body && 'data' in body) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
 }
 
 /** Get the stored widget token (for reconnection after page navigation) */

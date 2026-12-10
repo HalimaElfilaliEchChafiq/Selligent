@@ -103,9 +103,12 @@ async function bootstrap() {
       // Allow the dashboard frontend explicitly
       if (requestOrigin === webUrl) return callback(null, true);
 
-      // Widget origins: allowed but credentials=false (widget uses JWT, not cookies)
-      if (widgetOrigins.length > 0) {
-        return callback(null, true); // allow, but note: credentials: false below for widget paths
+      // Sites allowed to embed the widget (comma-separated list, or "*")
+      if (
+        widgetOrigins.includes('*') ||
+        widgetOrigins.includes(requestOrigin)
+      ) {
+        return callback(null, true);
       }
 
       // Development: allow localhost variants

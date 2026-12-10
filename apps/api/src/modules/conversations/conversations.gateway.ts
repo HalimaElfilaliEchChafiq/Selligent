@@ -36,7 +36,11 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import { Logger } from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Tenant } from '../tenants/entities/tenant.entity';
+import { WidgetConfig } from '../widget/entities/widget-config.entity';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
@@ -82,7 +86,28 @@ export class ConversationsGateway
     private readonly aiService: AiService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @InjectRepository(Tenant)
+    private readonly tenantRepo: Repository<Tenant>,
+    @InjectRepository(WidgetConfig)
+    private readonly widgetConfigRepo: Repository<WidgetConfig>,
   ) {}
+
+  /** Company name, agent persona and rules the AI must use for this tenant. */
+  private async loadAgentContext(tenantId: string): Promise<{
+    tenantName?: string;
+    agentName?: string;
+    tenantRules?: string;
+  }> {
+    const [tenant, widget] = await Promise.all([
+      this.tenantRepo.findOne({ where: { id: tenantId } }),
+      this.widgetConfigRepo.findOne({ where: { tenantId } }),
+    ]);
+    return {
+      tenantName: tenant?.name,
+      agentName: widget?.aiPersonaName ?? undefined,
+      tenantRules: widget?.aiPersonaPrompt ?? undefined,
+    };
+  }
 
   // ─── Connection lifecycle ────────────────────────────────────────────────
 
@@ -233,18 +258,17 @@ export class ConversationsGateway
       return;
     }
 
-    // Persist user message
-    const userMessage = await this.conversationsService.addMessage(
-      conversationId,
-      user.tenantId,
-      MessageRole.USER,
-      content.trim(),
-    );
-
-    // Broadcast user message to all room participants
-    this.server
-      .to(conversationId)
-      .emit('messageCreated', { message: userMessage });
+    // Broadcast the user message to other room participants (e.g. an agent
+    // watching from the dashboard). It is persisted by AiService below, which
+    // also adds it to the LLM history — saving it here too duplicated it.
+    this.server.to(conversationId).emit('messageCreated', {
+      message: {
+        conversationId,
+        role: MessageRole.USER,
+        content: content.trim(),
+        createdAt: new Date().toISOString(),
+      },
+    });
 
     // Stream AI response
     let fullText = '';
@@ -253,6 +277,7 @@ export class ConversationsGateway
         tenantId: user.tenantId,
         conversationId,
         userMessage: content.trim(),
+        ...(await this.loadAgentContext(user.tenantId)),
       });
 
       for await (const chunk of stream) {
@@ -277,8 +302,12 @@ export class ConversationsGateway
         (err as Error).stack,
       );
 
+      // Client errors (e.g. prompt-injection refusal) carry a message meant
+      // for the visitor; anything else gets a generic fallback.
       const fallback =
-        'I apologize — I encountered an error processing your message. Please try again.';
+        err instanceof HttpException && err.getStatus() < 500
+          ? err.message
+          : 'I apologize — I encountered an error processing your message. Please try again.';
 
       this.server.to(conversationId).emit('aiResponseChunk', {
         conversationId,

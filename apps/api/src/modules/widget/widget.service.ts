@@ -15,6 +15,17 @@
  *  TTL: 24 hours
  */
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Tenant, TenantStatus } from '../tenants/entities/tenant.entity';
+import {
+  Prospect,
+  ProspectSource,
+} from '../prospects/entities/prospect.entity';
+import {
+  Conversation,
+  ConversationChannel,
+  ConversationStatus,
+} from '../conversations/entities/conversation.entity';
+import { UpdateWidgetConfigDto } from './dto/update-widget-config.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +47,12 @@ export class WidgetService {
     private readonly widgetConfigRepo: Repository<WidgetConfig>,
     @InjectRepository(Visitor)
     private readonly visitorRepo: Repository<Visitor>,
+    @InjectRepository(Tenant)
+    private readonly tenantRepo: Repository<Tenant>,
+    @InjectRepository(Prospect)
+    private readonly prospectRepo: Repository<Prospect>,
+    @InjectRepository(Conversation)
+    private readonly conversationRepo: Repository<Conversation>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
   ) {}
@@ -60,12 +77,17 @@ export class WidgetService {
       });
     }
 
-    // ── Load widget config for this tenant ─────────────────────────────────
-    const config = await this.widgetConfigRepo.findOne({
-      where: { tenantId, isActive: true },
-    });
+    // ── Load widget config for this tenant (created on first use) ──────────
+    const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
+    if (!tenant || tenant.status !== TenantStatus.ACTIVE) {
+      throw new UnauthorizedException({
+        message: 'Invalid API key',
+        error: 'INVALID_API_KEY',
+      });
+    }
+    const config = await this.getOrCreateConfig(tenantId);
 
-    if (!config) {
+    if (!config.isActive) {
       throw new UnauthorizedException({
         message: 'Widget is not configured or inactive for this tenant',
         error: 'WIDGET_NOT_CONFIGURED',
@@ -148,6 +170,158 @@ export class WidgetService {
    *
    * Future: look up from a dedicated ApiKey table for full multi-key support.
    */
+  // ─── Configuration (dashboard) ───────────────────────────────────────────
+
+  /** Returns the tenant's widget config, creating a default one if needed. */
+  async getOrCreateConfig(tenantId: string): Promise<WidgetConfig> {
+    const existing = await this.widgetConfigRepo.findOne({
+      where: { tenantId },
+    });
+    if (existing) return existing;
+
+    const tenant = await this.tenantRepo.findOne({ where: { id: tenantId } });
+    const created = this.widgetConfigRepo.create({
+      tenantId,
+      isActive: true,
+      allowedDomains: [],
+      branding: {
+        companyName: tenant?.name,
+        primaryColor:
+          (tenant?.settings as { branding?: { primaryColor?: string } })
+            ?.branding?.primaryColor ?? '#6366f1',
+      },
+      behavior: { position: 'bottom-right' },
+      localisation: { language: tenant?.defaultLanguage ?? 'en' },
+      knowledgeBaseIds: [],
+      aiPersonaName: null,
+      aiPersonaPrompt: null,
+      businessHours: null,
+      metadata: {},
+    });
+    return this.widgetConfigRepo.save(created);
+  }
+
+  async updateConfig(
+    tenantId: string,
+    dto: UpdateWidgetConfigDto,
+  ): Promise<WidgetConfig> {
+    const config = await this.getOrCreateConfig(tenantId);
+    if (dto.isActive !== undefined) config.isActive = dto.isActive;
+    if (dto.allowedDomains) config.allowedDomains = dto.allowedDomains;
+    if (dto.branding) config.branding = { ...config.branding, ...dto.branding };
+    if (dto.behavior) config.behavior = { ...config.behavior, ...dto.behavior };
+    if (dto.localisation) {
+      config.localisation = { ...config.localisation, ...dto.localisation };
+    }
+    if (dto.aiPersonaName !== undefined)
+      config.aiPersonaName = dto.aiPersonaName;
+    if (dto.aiPersonaPrompt !== undefined) {
+      config.aiPersonaPrompt = dto.aiPersonaPrompt;
+    }
+    return this.widgetConfigRepo.save(config);
+  }
+
+  // ─── Visitor conversation ────────────────────────────────────────────────
+
+  /**
+   * Starts a chat for the visitor identified by a widget JWT.
+   * Every conversation belongs to a prospect: an anonymous "website visitor"
+   * prospect is created on first contact (reused on later visits) and is
+   * enriched as the conversation reveals who the visitor is.
+   */
+  async createConversation(
+    widgetJwt: string | undefined,
+  ): Promise<{ conversationId: string; prospectId: string }> {
+    const payload = this.verifyWidgetJwt(widgetJwt);
+    const { tenantId, visitorId } = payload;
+
+    const config = await this.getOrCreateConfig(tenantId);
+    if (!config.isActive) {
+      throw new UnauthorizedException({
+        message: 'Widget is not configured or inactive for this tenant',
+        error: 'WIDGET_NOT_CONFIGURED',
+      });
+    }
+
+    const visitor = await this.visitorRepo.findOne({
+      where: { id: visitorId, tenantId },
+    });
+
+    let prospect = await this.prospectRepo
+      .createQueryBuilder('p')
+      .where('p.tenantId = :tenantId', { tenantId })
+      .andWhere("p.metadata->>'visitorId' = :visitorId", { visitorId })
+      .getOne();
+
+    if (!prospect) {
+      prospect = await this.prospectRepo.save(
+        this.prospectRepo.create({
+          tenantId,
+          name: `Visiteur du site #${visitorId.slice(0, 6)}`,
+          source: ProspectSource.WIDGET,
+          metadata: {
+            visitorId,
+            landingPage: visitor?.landingPage ?? undefined,
+            language: visitor?.language ?? undefined,
+          },
+        }),
+      );
+    }
+
+    const conversation = await this.conversationRepo.save(
+      this.conversationRepo.create({
+        tenantId,
+        prospectId: prospect.id,
+        channel: ConversationChannel.WEB,
+        status: ConversationStatus.ACTIVE,
+        aiHandled: true,
+        assignedToId: null,
+        subject: null,
+        metadata: {
+          visitorId,
+          ipAddress: visitor?.ipAddress ?? undefined,
+          userAgent: visitor?.userAgent ?? undefined,
+          referrerUrl: visitor?.referrerUrl ?? undefined,
+        },
+      }),
+    );
+
+    this.logger.log(
+      `Widget conversation ${conversation.id} started (visitor ${visitorId}, tenant ${tenantId})`,
+    );
+    return { conversationId: conversation.id, prospectId: prospect.id };
+  }
+
+  private verifyWidgetJwt(token: string | undefined): {
+    tenantId: string;
+    visitorId: string;
+  } {
+    const secret =
+      this.configService.get<string>('jwt.accessSecret') ??
+      this.configService.get<string>('JWT_ACCESS_SECRET') ??
+      '';
+    try {
+      const payload = this.jwtService.verify<{
+        role?: string;
+        tenantId?: string;
+        visitorId?: string;
+      }>(token ?? '', { secret });
+      if (
+        payload.role !== 'visitor' ||
+        !payload.tenantId ||
+        !payload.visitorId
+      ) {
+        throw new Error('not a widget token');
+      }
+      return { tenantId: payload.tenantId, visitorId: payload.visitorId };
+    } catch {
+      throw new UnauthorizedException({
+        message: 'Invalid or expired widget token',
+        error: 'INVALID_WIDGET_TOKEN',
+      });
+    }
+  }
+
   private resolveApiKey(apiKey: string): string | null {
     if (!apiKey || !apiKey.startsWith('pk_')) return null;
     const tenantId = apiKey.slice(3); // strip "pk_" prefix

@@ -17,7 +17,7 @@
  *   ></script>
  */
 import { render, h } from 'preact';
-import { initWidget } from './core/auth';
+import { initWidget, unwrap } from './core/auth';
 import { WidgetConnection } from './core/connection';
 import { initAnalytics, trackImpression } from './core/analytics';
 import { getStyles } from './ui/styles';
@@ -172,7 +172,7 @@ async function init(): Promise<void> {
       throw new Error(`Failed to create conversation (${resp.status})`);
     }
 
-    const data = (await resp.json()) as { conversationId: string };
+    const data = unwrap<{ conversationId: string }>(await resp.json());
     return data.conversationId;
   }
 
