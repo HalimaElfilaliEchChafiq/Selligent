@@ -226,11 +226,18 @@ export class StripeService implements OnModuleInit {
   // ─── Webhook ──────────────────────────────────────────────────────────────
 
   constructWebhookEvent(rawBody: Buffer, signature: string): Stripe.Event {
+    // Without the secret, any caller could post a fake "payment succeeded"
+    // or "subscription cancelled" event: refuse instead of trusting the body.
     if (!this.webhookSecret) {
       this.logger.warn(
-        'STRIPE_WEBHOOK_SECRET not configured — skipping signature verification',
+        'Stripe webhook rejected: STRIPE_WEBHOOK_SECRET is not configured',
       );
-      return JSON.parse(rawBody.toString()) as Stripe.Event;
+      throw new BadRequestException(
+        'Stripe webhooks are not configured on this server',
+      );
+    }
+    if (!signature) {
+      throw new BadRequestException('Missing Stripe-Signature header');
     }
 
     try {
