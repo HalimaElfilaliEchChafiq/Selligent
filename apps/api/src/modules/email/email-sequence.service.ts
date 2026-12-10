@@ -30,6 +30,8 @@ import { paginated } from '../../common/dto/api-response.dto';
 import { QUEUES } from '../../jobs/jobs.module';
 import { EmailTemplateService } from './email-template.service';
 import { EmailService } from './email.service';
+import { EmailTrackingService } from './email-tracking.service';
+import { EmailComplianceService } from './email-compliance.service';
 import { EventBusService } from '../../events/event-bus.service';
 
 @Injectable()
@@ -51,6 +53,8 @@ export class EmailSequenceService {
     private readonly emailQueue: Queue,
     private readonly templateService: EmailTemplateService,
     private readonly emailService: EmailService,
+    private readonly trackingService: EmailTrackingService,
+    private readonly complianceService: EmailComplianceService,
     private readonly eventBus: EventBusService,
   ) {}
 
@@ -199,6 +203,12 @@ export class EmailSequenceService {
     if (sequence.status !== EmailSequenceStatus.ACTIVE) {
       throw new BadRequestException(
         'Can only enroll prospects in active sequences',
+      );
+    }
+
+    if (await this.complianceService.hasOptedOut(tenantId, prospectId)) {
+      throw new BadRequestException(
+        'This prospect has unsubscribed from emails and cannot be enrolled',
       );
     }
 
@@ -383,6 +393,22 @@ export class EmailSequenceService {
       return;
     }
 
+    // Never email someone who unsubscribed
+    if (
+      await this.complianceService.hasOptedOut(
+        enrollment.tenantId,
+        enrollment.prospectId,
+      )
+    ) {
+      enrollment.status = EnrollmentStatus.EXITED;
+      enrollment.exitReason = 'unsubscribed';
+      await this.enrollmentRepo.save(enrollment);
+      this.logger.log(
+        `Enrollment ${enrollmentId} exited: prospect unsubscribed`,
+      );
+      return;
+    }
+
     // Render and send the email
     if (step.templateId) {
       const template = await this.templateRepo.findOne({
@@ -401,15 +427,46 @@ export class EmailSequenceService {
           ? this.templateService.renderTemplate(step.subject, variables)
           : this.templateService.renderTemplate(template.subject, variables);
 
-        const html = this.templateService.renderTemplate(
+        const rendered = this.templateService.renderTemplate(
           template.htmlContent,
           variables,
         );
         const text = template.textContent
           ? this.templateService.renderTemplate(template.textContent, variables)
-          : html.replace(/<[^>]*>/g, '');
+          : rendered
+              .replace(/<\/(p|div|h[1-6]|li)>|<br\s*\/?>/gi, '\n')
+              .replace(/<[^>]*>/g, '')
+              .trim();
 
-        await this.emailService.sendNotification(prospect.email, subject, text);
+        const tenant = (await this.prospectRepo.manager.query(
+          'SELECT name, default_language AS lang FROM tenants WHERE id = $1',
+          [enrollment.tenantId],
+        )) as Array<{ name: string; lang: string | null }>;
+
+        // Open pixel + click tracking, then the unsubscribe footer (added
+        // after tracking so the unsubscribe link is never redirected)
+        const tracked = this.trackingService.injectTracking(
+          rendered,
+          enrollment.tenantId,
+          enrollment.prospectId,
+          step.templateId,
+          enrollment.sequenceId,
+        );
+        const html = this.complianceService.injectComplianceFooter(
+          tracked,
+          enrollment.tenantId,
+          enrollment.prospectId,
+          prospect.email,
+          { companyName: tenant[0]?.name, language: tenant[0]?.lang },
+        );
+
+        await this.emailService.sendHtml({
+          to: prospect.email,
+          subject,
+          html,
+          text,
+          fromName: tenant[0]?.name,
+        });
 
         // Record the sent event
         const event = this.eventRepo.create({

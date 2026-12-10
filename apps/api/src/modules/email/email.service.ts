@@ -142,4 +142,30 @@ export class EmailService implements OnModuleInit {
       throw err;
     }
   }
+
+  /**
+   * Send a marketing/sequence email with its own HTML (already rendered,
+   * tracked and with its unsubscribe footer), in the tenant's name.
+   */
+  async sendHtml(params: {
+    to: string;
+    subject: string;
+    html: string;
+    text?: string;
+    fromName?: string | null;
+  }): Promise<void> {
+    const from =
+      this.configService.get<string>('SMTP_FROM') ?? 'noreply@selligent.local';
+    const name = (params.fromName ?? 'Selligent').replace(/["<>]/g, '');
+    const info = await this.transporter.sendMail({
+      from: `"${name}" <${from}>`,
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+      text: params.text,
+    });
+    this.logger.log(
+      `Email "${params.subject}" sent to ${params.to} — messageId: ${info.messageId}`,
+    );
+  }
 }

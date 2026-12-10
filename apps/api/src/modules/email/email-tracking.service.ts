@@ -19,15 +19,22 @@ const TRACKING_PIXEL = Buffer.from(
 export class EmailTrackingService {
   private readonly logger = new Logger(EmailTrackingService.name);
   private readonly baseUrl: string;
+  private readonly linkSecret: string;
 
   constructor(
     @InjectRepository(EmailEvent)
     private readonly eventRepo: Repository<EmailEvent>,
     private readonly configService: ConfigService,
   ) {
+    // Links in emails must reach the API (tracking/unsubscribe routes), not
+    // the web app: the old default pointed to port 3000 and gave 404s
     this.baseUrl =
       this.configService.get<string>('APP_URL') ??
-      'http://localhost:3000/api/v1';
+      `${this.configService.get<string>('API_URL') ?? 'http://localhost:3001'}/api/v1`;
+    this.linkSecret =
+      this.configService.get<string>('UNSUBSCRIBE_SECRET') ??
+      this.configService.get<string>('JWT_ACCESS_SECRET') ??
+      'default-link-secret';
   }
 
   /**
@@ -86,7 +93,30 @@ export class EmailTrackingService {
    */
   getTrackedLinkUrl(trackingId: string, originalUrl: string): string {
     const encodedUrl = encodeURIComponent(originalUrl);
-    return `${this.baseUrl}/email/track/click/${trackingId}?url=${encodedUrl}`;
+    const sig = this.signLink(trackingId, originalUrl);
+    return `${this.baseUrl}/email/track/click/${trackingId}?url=${encodedUrl}&s=${sig}`;
+  }
+
+  /**
+   * Links are signed when the email is built, so the redirect endpoint can
+   * refuse URLs it did not issue (otherwise it is an open redirect that
+   * phishing emails can abuse with our domain).
+   */
+  signLink(trackingId: string, url: string): string {
+    return crypto
+      .createHmac('sha256', this.linkSecret)
+      .update(`${trackingId}|${url}`)
+      .digest('base64url');
+  }
+
+  isValidLink(trackingId: string, url: string, sig?: string): boolean {
+    if (!sig || !/^https?:\/\//i.test(url)) return false;
+    const expected = Buffer.from(this.signLink(trackingId, url));
+    const given = Buffer.from(sig);
+    return (
+      expected.length === given.length &&
+      crypto.timingSafeEqual(expected, given)
+    );
   }
 
   /**

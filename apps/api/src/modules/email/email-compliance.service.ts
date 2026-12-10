@@ -46,9 +46,11 @@ export class EmailComplianceService {
     private readonly enrollmentRepo: Repository<EmailSequenceEnrollment>,
     private readonly configService: ConfigService,
   ) {
+    // Links in emails must reach the API (tracking/unsubscribe routes), not
+    // the web app: the old default pointed to port 3000 and gave 404s
     this.baseUrl =
       this.configService.get<string>('APP_URL') ??
-      'http://localhost:3000/api/v1';
+      `${this.configService.get<string>('API_URL') ?? 'http://localhost:3001'}/api/v1`;
     this.signingSecret =
       this.configService.get<string>('UNSUBSCRIBE_SECRET') ??
       this.configService.get<string>('JWT_ACCESS_SECRET') ??
@@ -203,6 +205,18 @@ export class EmailComplianceService {
     return latest.consentType === ConsentType.OPT_IN;
   }
 
+  /** True when the latest consent record is an opt-out or unsubscribe. */
+  async hasOptedOut(tenantId: string, prospectId: string): Promise<boolean> {
+    const latest = await this.consentRepo.findOne({
+      where: { tenantId, prospectId },
+      order: { consentedAt: 'DESC' },
+    });
+    return (
+      latest?.consentType === ConsentType.OPT_OUT ||
+      latest?.consentType === ConsentType.UNSUBSCRIBED
+    );
+  }
+
   /**
    * Get the full consent audit trail for a prospect.
    */
@@ -229,22 +243,32 @@ export class EmailComplianceService {
     tenantId: string,
     prospectId: string,
     email: string,
+    options: { companyName?: string | null; language?: string | null } = {},
   ): string {
     const unsubscribeUrl = this.generateUnsubscribeUrl(
       tenantId,
       prospectId,
       email,
     );
+    const company = (options.companyName ?? 'Selligent').replace(/[<>&"]/g, '');
+    const fr = (options.language ?? 'en').startsWith('fr');
 
-    const footer = `
+    const footer = fr
+      ? `
       <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;font-size:12px;color:#9ca3af;text-align:center">
-        <p>You're receiving this email because you opted in to communications from us.</p>
+        <p>Vous recevez cet e-mail suite à votre échange avec ${company}.</p>
+        <p>
+          <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline">Se désinscrire</a>
+          pour ne plus recevoir ces e-mails.
+        </p>
+      </div>
+    `
+      : `
+      <div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e7eb;font-size:12px;color:#9ca3af;text-align:center">
+        <p>You're receiving this email following your conversation with ${company}.</p>
         <p>
           <a href="${unsubscribeUrl}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a>
           from future emails.
-        </p>
-        <p style="margin-top:8px">
-          Selligent · Powered by AI Sales Agent
         </p>
       </div>
     `;

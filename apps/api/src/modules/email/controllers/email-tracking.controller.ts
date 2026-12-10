@@ -54,7 +54,7 @@ export class EmailTrackingController {
 
   @Get('click/:trackingId')
   @Public()
-  @HttpCode(HttpStatus.MOVED_PERMANENTLY)
+  @HttpCode(HttpStatus.FOUND)
   @ApiOperation({
     summary: 'Click redirect — records click event and redirects to URL',
   })
@@ -62,11 +62,16 @@ export class EmailTrackingController {
   async trackClick(
     @Param('trackingId') trackingId: string,
     @Query('url') url: string,
+    @Query('s') signature: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const decodedUrl = decodeURIComponent(url || '');
-    const safeUrl = decodedUrl || 'https://selligent.local';
+    // Express already decodes query parameters
+    const safeUrl = url || '';
+    if (!this.trackingService.isValidLink(trackingId, safeUrl, signature)) {
+      res.status(HttpStatus.BAD_REQUEST).send('Invalid or expired link');
+      return;
+    }
 
     // Record the click event asynchronously
     void this.trackingService.recordClick(
@@ -76,7 +81,7 @@ export class EmailTrackingController {
       req.headers['user-agent'] as string | undefined,
     );
 
-    // Redirect to the original URL
-    res.redirect(301, safeUrl);
+    // 302, not 301: browsers cache 301 and later clicks would not be counted
+    res.redirect(302, safeUrl);
   }
 }
