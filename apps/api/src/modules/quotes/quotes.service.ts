@@ -27,7 +27,8 @@ import { QuoteLineItem } from './entities/quote-line-item.entity';
 import { CreateQuoteDto, CreateLineItemDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
 import { ListQuotesQueryDto } from './dto/list-quotes-query.dto';
-import { QuotePdfService } from './quote-pdf.service';
+import { QuoteBranding, QuotePdfService } from './quote-pdf.service';
+import { Tenant } from '../tenants/entities/tenant.entity';
 import { SortOrder } from '../../common/dto/pagination.dto';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -43,6 +44,7 @@ function computeLineAmounts(
 ): {
   discountAmount: number;
   discountPercent: number;
+  taxRate: number;
   taxAmount: number;
   lineTotal: number;
   position: number;
@@ -58,6 +60,8 @@ function computeLineAmounts(
   return {
     discountAmount: round2(discAmount),
     discountPercent: round2(discPct),
+    // Persist the rate too: it was computed but never saved (lines showed 0 %)
+    taxRate: round2(taxRate),
     taxAmount,
     lineTotal: round2(afterDiscount + taxAmount),
     position: dto.position ?? position,
@@ -320,6 +324,99 @@ export class QuotesService {
     return quote;
   }
 
+  /**
+   * What the prospect sees on the public page: no internal ids, no
+   * prospect contact data, no product internals.
+   */
+  async getPublicView(publicToken: string) {
+    const quote = await this.findByPublicToken(publicToken);
+    const tenant = await this.dataSource
+      .getRepository(Tenant)
+      .findOne({ where: { id: quote.tenantId } });
+    const signature = (quote.metadata ?? {})['signature'] as
+      { name?: string; signedAt?: string } | undefined;
+    return {
+      company: tenant?.name ?? null,
+      brandColor:
+        ((tenant?.settings as Record<string, any> | undefined)?.branding
+          ?.secondaryColor as string | undefined) ?? null,
+      quoteNumber: quote.quoteNumber,
+      title: quote.title,
+      status: quote.status,
+      customerName: quote.prospect?.name ?? null,
+      currency: quote.currency,
+      subtotal: Number(quote.subtotal),
+      discountAmount: Number(quote.discountAmount),
+      taxAmount: Number(quote.taxAmount),
+      totalAmount: Number(quote.totalAmount),
+      validUntil: quote.validUntil,
+      createdAt: quote.createdAt,
+      acceptedAt: quote.acceptedAt,
+      signedBy: signature?.name ?? null,
+      notes: (quote.metadata ?? {})['notes'] ?? null,
+      lines: (quote.lineItems as QuoteLineItem[])
+        .sort((a, b) => a.position - b.position)
+        .map((l) => ({
+          description: l.description,
+          quantity: Number(l.quantity),
+          unitPrice: Number(l.unitPrice),
+          taxRate: Number(l.taxRate),
+          lineTotal: Number(l.lineTotal),
+        })),
+    };
+  }
+
+  /** Prospect accepts the quote online and signs it with their full name. */
+  async acceptPublic(publicToken: string, signerName: string, ip?: string) {
+    const quote = await this.findByPublicToken(publicToken);
+    if (![QuoteStatus.SENT, QuoteStatus.VIEWED].includes(quote.status)) {
+      throw new BadRequestException(
+        `This quote can no longer be accepted (status: ${quote.status})`,
+      );
+    }
+    if (quote.validUntil && new Date(quote.validUntil) < new Date()) {
+      await this.quoteRepository.update(quote.id, {
+        status: QuoteStatus.EXPIRED,
+      });
+      throw new BadRequestException('This quote has expired');
+    }
+    const signedAt = new Date();
+    await this.quoteRepository.update(quote.id, {
+      status: QuoteStatus.ACCEPTED,
+      acceptedAt: signedAt,
+      // jsonb column: TypeORM's deep-partial typing rejects open records
+      metadata: {
+        ...(quote.metadata ?? {}),
+        signature: {
+          name: signerName,
+          signedAt: signedAt.toISOString(),
+          ip: ip ?? null,
+        },
+      } as never,
+    });
+    this.logger.log(
+      `Quote ${quote.quoteNumber} accepted online by ${signerName}`,
+    );
+    return this.getPublicView(publicToken);
+  }
+
+  async generatePublicPdf(
+    publicToken: string,
+  ): Promise<{ buffer: Buffer; quoteNumber: string }> {
+    const quote = await this.quoteRepository.findOne({
+      where: { publicToken },
+    });
+    if (!quote) throw new NotFoundException('Quote not found');
+    const full = await this.findOne(quote.tenantId, quote.id);
+    return {
+      buffer: await this.pdfService.generate(
+        full,
+        await this.brandingFor(full.tenantId),
+      ),
+      quoteNumber: full.quoteNumber,
+    };
+  }
+
   async update(
     tenantId: string,
     id: string,
@@ -456,10 +553,17 @@ export class QuotesService {
 
   async generatePdf(tenantId: string, id: string): Promise<Buffer> {
     const quote = await this.findOne(tenantId, id);
-    return this.pdfService.generate(quote);
+    return this.pdfService.generate(quote, await this.brandingFor(tenantId));
   }
 
   // ─── Email ─────────────────────────────────────────────────────────────────
+
+  /** Public page where the prospect can view, download and accept a quote. */
+  publicUrl(quote: Pick<Quote, 'publicToken'>): string {
+    const baseUrl =
+      this.configService.get<string>('APP_BASE_URL') ?? 'http://localhost:3000';
+    return `${baseUrl}/q/${quote.publicToken}`;
+  }
 
   async sendQuoteEmail(tenantId: string, id: string): Promise<void> {
     const quote = await this.findOne(tenantId, id);
@@ -471,13 +575,12 @@ export class QuotesService {
 
     const from =
       this.configService.get<string>('SMTP_FROM') ?? 'noreply@selligent.local';
-    const baseUrl =
-      this.configService.get<string>('APP_BASE_URL') ?? 'http://localhost:3000';
-    const viewUrl = `${baseUrl}/quotes/${quote.publicToken}`;
+    const viewUrl = this.publicUrl(quote);
+    const branding = await this.brandingFor(tenantId);
 
     let pdfBuffer: Buffer;
     try {
-      pdfBuffer = await this.pdfService.generate(quote);
+      pdfBuffer = await this.pdfService.generate(quote, branding);
     } catch (err) {
       this.logger.error(
         `Quote ${id}: PDF generation failed, email not sent`,
@@ -486,13 +589,17 @@ export class QuotesService {
       return;
     }
 
-    const html = this.quoteEmailTemplate(quote, viewUrl);
+    const html = this.quoteEmailTemplate(quote, viewUrl, branding);
+    const fr = (branding.language ?? 'en').startsWith('fr');
+    const company = branding.companyName ?? 'Selligent';
 
     try {
       await this.transporter.sendMail({
-        from: `"Selligent" <${from}>`,
+        from: `"${company.replace(/"/g, '')}" <${from}>`,
         to: prospectEmail,
-        subject: `Quote ${quote.quoteNumber}: ${quote.title}`,
+        subject: fr
+          ? `Votre devis ${quote.quoteNumber} — ${company}`
+          : `Your quote ${quote.quoteNumber} — ${company}`,
         html,
         attachments: [
           {
@@ -508,34 +615,89 @@ export class QuotesService {
     }
   }
 
-  private quoteEmailTemplate(quote: Quote, viewUrl: string): string {
-    const name = quote.prospect?.name ?? 'there';
+  /** Company name, colour and language used on the PDF and in emails. */
+  private async brandingFor(tenantId: string): Promise<QuoteBranding> {
+    const tenant = await this.dataSource
+      .getRepository(Tenant)
+      .findOne({ where: { id: tenantId } });
+    const branding = (tenant?.settings as Record<string, any> | undefined)
+      ?.branding as
+      { primaryColor?: string; secondaryColor?: string } | undefined;
+    return {
+      companyName: tenant?.name ?? null,
+      color: branding?.secondaryColor ?? branding?.primaryColor ?? null,
+      language: tenant?.defaultLanguage ?? 'en',
+    };
+  }
+
+  private quoteEmailTemplate(
+    quote: Quote,
+    viewUrl: string,
+    branding: QuoteBranding,
+  ): string {
+    const fr = (branding.language ?? 'en').startsWith('fr');
+    const company = this.escapeHtml(branding.companyName ?? 'Selligent');
+    const color = /^#[0-9a-f]{6}$/i.test(branding.color ?? '')
+      ? (branding.color as string)
+      : '#6046d1';
+    const name = this.escapeHtml(quote.prospect?.name ?? '');
+    const locale = fr ? 'fr-FR' : 'en-GB';
+    const total = `${Number(quote.totalAmount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${quote.currency}`;
+    const validUntil = quote.validUntil
+      ? new Date(quote.validUntil).toLocaleDateString(locale, {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
+      : null;
+    const t = fr
+      ? {
+          hi: `Bonjour ${name},`,
+          intro: `Veuillez trouver ci-joint votre devis <strong>${quote.quoteNumber}</strong> : <em>${this.escapeHtml(quote.title)}</em>.`,
+          total: 'Total TTC',
+          valid: 'Valable jusqu’au',
+          btn: 'Consulter et signer le devis',
+          outro:
+            'Vous pouvez aussi répondre simplement à cet e-mail pour toute question.',
+        }
+      : {
+          hi: `Hello ${name},`,
+          intro: `Please find attached your quote <strong>${quote.quoteNumber}</strong>: <em>${this.escapeHtml(quote.title)}</em>.`,
+          total: 'Total',
+          valid: 'Valid until',
+          btn: 'View and sign the quote',
+          outro: 'You can also simply reply to this email with any question.',
+        };
     return `
-<!DOCTYPE html><html><head><meta charset="utf-8">
-<style>
-  body { font-family: Arial, sans-serif; color: #1e2535; }
-  .header { background: #6046d1; padding: 24px; color: white; }
-  .content { padding: 32px 24px; }
-  .btn { display: inline-block; background: #6046d1; color: white; padding: 12px 24px;
-         border-radius: 8px; text-decoration: none; font-weight: bold; }
-  .footer { background: #f9fafb; padding: 16px 24px; font-size: 12px; color: #6b7280; }
-</style>
-</head><body>
-<div class="header"><h2 style="margin:0">Selligent</h2></div>
-<div class="content">
-  <p>Hi ${name},</p>
-  <p>Please find attached your quote <strong>${quote.quoteNumber}</strong>: <em>${quote.title}</em>.</p>
-  <p>Total: <strong>${quote.currency} ${Number(quote.totalAmount).toFixed(2)}</strong>
-  ${quote.validUntil ? `&nbsp;·&nbsp; Valid until <strong>${new Date(quote.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>` : ''}</p>
+<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="font-family: Arial, sans-serif; color: #1e2535; margin:0">
+<div style="background:${color}; padding: 24px; color: white;"><h2 style="margin:0">${company}</h2></div>
+<div style="padding: 32px 24px;">
+  <p>${t.hi}</p>
+  <p>${t.intro}</p>
+  <p>${t.total} : <strong>${total}</strong>
+  ${validUntil ? `&nbsp;·&nbsp; ${t.valid} <strong>${validUntil}</strong>` : ''}</p>
   <p style="margin-top:24px">
-    <a href="${viewUrl}" class="btn">View &amp; Accept Quote</a>
+    <a href="${viewUrl}" style="display:inline-block; background:${color}; color:white; padding:12px 24px; border-radius:8px; text-decoration:none; font-weight:bold">${t.btn}</a>
   </p>
-  <p style="margin-top:24px; font-size:13px; color:#6b7280">
-    You can also accept or request changes by replying to this email.
-  </p>
+  <p style="margin-top:24px; font-size:13px; color:#6b7280">${t.outro}</p>
 </div>
-<div class="footer">© ${new Date().getFullYear()} Selligent · Generated automatically</div>
+<div style="background:#f9fafb; padding:16px 24px; font-size:12px; color:#6b7280">© ${new Date().getFullYear()} ${company}</div>
 </body></html>`;
+  }
+
+  private escapeHtml(value: string): string {
+    return value.replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        })[c] ?? c,
+    );
   }
 
   // ─── AI tool: create from conversation context ─────────────────────────────
@@ -582,9 +744,7 @@ export class QuotesService {
     };
 
     const quote = await this.create(params.tenantId, dto);
-    const baseUrl =
-      this.configService.get<string>('APP_BASE_URL') ?? 'http://localhost:3000';
-    const viewUrl = `${baseUrl}/quotes/${quote.publicToken}`;
+    const viewUrl = this.publicUrl(quote);
 
     return { quote, viewUrl, quoteNumber: quote.quoteNumber };
   }

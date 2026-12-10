@@ -16,7 +16,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { EmbeddingService } from '../knowledge-base/services/embedding.service';
 import { Product } from './entities/product.entity';
@@ -426,7 +426,7 @@ export class ProductsService {
     const rows = (await this.dataSource.query(
       `
       SELECT
-        p.*,
+        p.id,
         1 - (p.embedding::vector <=> $1::vector) AS similarity
       FROM products p
       WHERE p.tenant_id = $2
@@ -439,10 +439,22 @@ export class ProductsService {
       [vectorLiteral, tenantId, limit],
     )) as Array<Record<string, unknown>>;
 
-    return rows.map((row) => ({
-      product: this.productRepository.create(row as Partial<Product>),
-      similarity: Number(row['similarity']),
-    }));
+    // Raw rows use column names (unit_price...): reload real entities so
+    // every field is mapped, and the embedding (select: false) is left out
+    const ids = rows.map((r) => String(r['id']));
+    if (!ids.length) return [];
+    const products = await this.productRepository.find({
+      where: { id: In(ids), tenantId },
+      relations: ['category'],
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return rows
+      .filter((r) => byId.has(String(r['id'])))
+      .map((r) => {
+        const product = byId.get(String(r['id']))!;
+        delete (product as Partial<Product>).searchVector;
+        return { product, similarity: Number(r['similarity']) };
+      });
   }
 
   // ─── Promotions ────────────────────────────────────────────────────────────

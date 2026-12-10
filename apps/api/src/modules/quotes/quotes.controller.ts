@@ -42,7 +42,7 @@ import {
   ApiOperation,
   ApiParam,
 } from '@nestjs/swagger';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
@@ -52,6 +52,7 @@ import { CreateQuoteDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
 import { ListQuotesQueryDto } from './dto/list-quotes-query.dto';
 import { RejectQuoteDto } from './dto/reject-quote.dto';
+import { AcceptQuotePublicDto } from './dto/accept-quote-public.dto';
 
 interface RequestUser {
   id: string;
@@ -187,7 +188,38 @@ export class QuotesController {
     summary: 'View quote by public token (marks as viewed, no auth required)',
   })
   @ApiParam({ name: 'token', description: 'Quote public access token' })
-  viewPublic(@Param('token') token: string) {
-    return this.quotesService.findByPublicToken(token);
+  viewPublic(@Param('token', ParseUUIDPipe) token: string) {
+    return this.quotesService.getPublicView(token);
+  }
+
+  @Public()
+  @Post('public/:token/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Accept and e-sign a quote by public token (no auth required)',
+  })
+  acceptPublic(
+    @Param('token', ParseUUIDPipe) token: string,
+    @Body() dto: AcceptQuotePublicDto,
+    @Req() req: Request,
+  ) {
+    return this.quotesService.acceptPublic(token, dto.signerName, req.ip);
+  }
+
+  @Public()
+  @Get('public/:token/pdf')
+  @ApiOperation({ summary: 'Download a quote PDF by public token' })
+  async downloadPublicPdf(
+    @Param('token', ParseUUIDPipe) token: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { buffer, quoteNumber } =
+      await this.quotesService.generatePublicPdf(token);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${quoteNumber}.pdf"`,
+      'Content-Length': buffer.length,
+    });
+    return new StreamableFile(buffer);
   }
 }

@@ -25,8 +25,9 @@ const WHITE = '#ffffff';
 
 // ─── Layout constants ──────────────────────────────────────────────────────────
 const PAGE_MARGIN = 50;
+// Sum must fit the printable width (A4 595pt - 2 x 50pt margins = 495pt)
 const COL_WIDTHS = {
-  description: 220,
+  description: 165,
   qty: 55,
   unitPrice: 80,
   discount: 65,
@@ -36,12 +37,68 @@ const COL_WIDTHS = {
 const TABLE_LEFT = PAGE_MARGIN;
 const TABLE_WIDTH = Object.values(COL_WIDTHS).reduce((s, v) => s + v, 0);
 
+export interface QuoteBranding {
+  companyName?: string | null;
+  color?: string | null;
+  language?: string | null;
+}
+
+const LABELS = {
+  en: {
+    quote: 'QUOTE',
+    quoteNo: 'Quote',
+    issued: 'Issued',
+    validUntil: 'Valid until',
+    billTo: 'BILL TO',
+    cols: ['Description', 'Qty', 'Unit price', 'Discount', 'Tax', 'Total'],
+    subtotal: 'Subtotal (excl. tax)',
+    discount: 'Discount',
+    tax: 'Tax',
+    total: 'Total',
+    notes: 'NOTES',
+    terms: 'TERMS & CONDITIONS',
+    page: (i: number, n: number) => `Page ${i} of ${n}`,
+    generated: (c: string) => `${c} · generated with Selligent`,
+    locale: 'en-GB',
+  },
+  fr: {
+    quote: 'DEVIS',
+    quoteNo: 'Devis',
+    issued: 'Émis le',
+    validUntil: "Valable jusqu'au",
+    billTo: 'CLIENT',
+    cols: ['Désignation', 'Qté', 'Prix unit. HT', 'Remise', 'TVA', 'Total TTC'],
+    subtotal: 'Total HT',
+    discount: 'Remise',
+    tax: 'TVA',
+    total: 'Total TTC',
+    notes: 'REMARQUES',
+    terms: 'CONDITIONS',
+    page: (i: number, n: number) => `Page ${i} sur ${n}`,
+    generated: (c: string) => `${c} · généré avec Selligent`,
+    locale: 'fr-FR',
+  },
+};
+
 @Injectable()
 export class QuotePdfService {
   private readonly logger = new Logger(QuotePdfService.name);
 
-  /** Generate a PDF buffer for the given quote. */
-  async generate(quote: Quote): Promise<Buffer> {
+  // Per-document theme. Rendering below is fully synchronous (everything is
+  // drawn before doc.end()), so two documents can never interleave here.
+  private brand = BRAND_PURPLE;
+  private company = 'Selligent';
+  private l = LABELS.en;
+
+  /** Generate a PDF buffer for the given quote, in the company's colours. */
+  async generate(quote: Quote, branding: QuoteBranding = {}): Promise<Buffer> {
+    this.brand = /^#[0-9a-f]{6}$/i.test(branding.color ?? '')
+      ? (branding.color as string)
+      : BRAND_PURPLE;
+    this.company = branding.companyName || 'Selligent';
+    this.l = (branding.language ?? 'en').startsWith('fr')
+      ? LABELS.fr
+      : LABELS.en;
     return new Promise<Buffer>((resolve, reject) => {
       try {
         const doc = new PDFDocument({
@@ -53,8 +110,8 @@ export class QuotePdfService {
             right: PAGE_MARGIN,
           },
           info: {
-            Title: `Quote ${quote.quoteNumber}`,
-            Author: 'Selligent',
+            Title: `${this.l.quoteNo} ${quote.quoteNumber}`,
+            Author: this.company,
             Subject: quote.title,
           },
           bufferPages: true,
@@ -83,42 +140,39 @@ export class QuotePdfService {
   // ─── Sections ──────────────────────────────────────────────────────────────
 
   private renderHeader(doc: PDFKit.PDFDocument, quote: Quote): void {
-    const tenant = (quote as { tenant?: { name?: string; logoUrl?: string } })
-      .tenant;
-
     // Background bar
-    doc.rect(0, 0, doc.page.width, 110).fill(BRAND_PURPLE);
+    doc.rect(0, 0, doc.page.width, 110).fill(this.brand);
 
     // Company name
     doc
       .font('Helvetica-Bold')
       .fontSize(22)
       .fillColor(WHITE)
-      .text(tenant?.name ?? 'Selligent', PAGE_MARGIN, 28, { continued: false });
+      .text(this.company, PAGE_MARGIN, 28, { continued: false });
 
     // "QUOTE" label — right side
     doc
       .font('Helvetica-Bold')
       .fontSize(30)
       .fillColor('rgba(255,255,255,0.2)')
-      .text('QUOTE', doc.page.width - PAGE_MARGIN - 120, 22, {
-        width: 120,
+      .text(this.l.quote, doc.page.width - PAGE_MARGIN - 160, 22, {
+        width: 160,
         align: 'right',
       });
 
     // Quote number + date row beneath bar
     doc.fillColor(DARK).font('Helvetica-Bold').fontSize(14).moveDown(1.6);
     doc
-      .text(`Quote #${quote.quoteNumber}`, PAGE_MARGIN, 125, {
+      .text(`${this.l.quoteNo} ${quote.quoteNumber}`, PAGE_MARGIN, 125, {
         continued: true,
       })
       .font('Helvetica')
       .fontSize(10)
       .fillColor(MUTED)
       .text(
-        `  ·  Issued ${this.formatDate(quote.createdAt)}` +
+        `  ·  ${this.l.issued} ${this.formatDate(quote.createdAt)}` +
           (quote.validUntil
-            ? `  ·  Valid until ${this.formatDate(quote.validUntil)}`
+            ? `  ·  ${this.l.validUntil} ${this.formatDate(quote.validUntil)}`
             : ''),
         { align: 'right' },
       );
@@ -150,7 +204,7 @@ export class QuotePdfService {
       .font('Helvetica-Bold')
       .fontSize(9)
       .fillColor(MUTED)
-      .text('BILL TO', PAGE_MARGIN, y)
+      .text(this.l.billTo, PAGE_MARGIN, y)
       .moveDown(0.3);
 
     doc.font('Helvetica-Bold').fontSize(11).fillColor(DARK);
@@ -170,12 +224,7 @@ export class QuotePdfService {
     const startY = doc.y + 4;
 
     // Table header row
-    this.drawTableRow(
-      doc,
-      startY,
-      ['Description', 'Qty', 'Unit Price', 'Discount', 'Tax', 'Total'],
-      true,
-    );
+    this.drawTableRow(doc, startY, this.l.cols, true);
 
     let y = startY + 24;
     let rowIndex = 0;
@@ -239,7 +288,7 @@ export class QuotePdfService {
       });
       x += COL_WIDTHS.tax;
       doc
-        .fillColor(BRAND_PURPLE)
+        .fillColor(this.brand)
         .font('Helvetica-Bold')
         .text(this.money(item.lineTotal, currency), x, y + 5, {
           width: COL_WIDTHS.total,
@@ -267,18 +316,21 @@ export class QuotePdfService {
     const VALUE_W = 90;
 
     const rows: [string, string][] = [
-      ['Subtotal', this.money(quote.subtotal, quote.currency)],
+      [this.l.subtotal, this.money(quote.subtotal, quote.currency)],
     ];
     if (Number(quote.discountAmount) > 0) {
       rows.push([
-        'Discount',
+        this.l.discount,
         `−${this.money(quote.discountAmount, quote.currency)}`,
       ]);
     }
     if (Number(quote.discountPercent) > 0) {
-      rows.push(['Discount', `−${Number(quote.discountPercent).toFixed(1)}%`]);
+      rows.push([
+        this.l.discount,
+        `−${Number(quote.discountPercent).toFixed(1)}%`,
+      ]);
     }
-    rows.push(['Tax', this.money(quote.taxAmount, quote.currency)]);
+    rows.push([this.l.tax, this.money(quote.taxAmount, quote.currency)]);
 
     let y = doc.y + 4;
 
@@ -302,12 +354,12 @@ export class QuotePdfService {
     y += 4;
     doc
       .rect(RIGHT - LABEL_W - VALUE_W - 12, y - 4, LABEL_W + VALUE_W + 16, 28)
-      .fill(BRAND_PURPLE);
+      .fill(this.brand);
     doc
       .font('Helvetica-Bold')
       .fontSize(12)
       .fillColor(WHITE)
-      .text('Total', RIGHT - LABEL_W - VALUE_W - 8, y + 4, {
+      .text(this.l.total, RIGHT - LABEL_W - VALUE_W - 8, y + 4, {
         width: LABEL_W,
         align: 'right',
       })
@@ -331,7 +383,11 @@ export class QuotePdfService {
       doc.moveDown(0.5);
 
       if (notes) {
-        doc.font('Helvetica-Bold').fontSize(9).fillColor(MUTED).text('NOTES');
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor(MUTED)
+          .text(this.l.notes);
         doc
           .font('Helvetica')
           .fontSize(9)
@@ -344,7 +400,7 @@ export class QuotePdfService {
           .font('Helvetica-Bold')
           .fontSize(9)
           .fillColor(MUTED)
-          .text('TERMS & CONDITIONS');
+          .text(this.l.terms);
         doc
           .font('Helvetica')
           .fontSize(9)
@@ -360,7 +416,7 @@ export class QuotePdfService {
       .font('Helvetica')
       .fontSize(8)
       .fillColor(MUTED)
-      .text('Generated by Selligent · selligent.ai', PAGE_MARGIN, bottomY + 2, {
+      .text(this.l.generated(this.company), PAGE_MARGIN, bottomY + 2, {
         width: TABLE_WIDTH,
         align: 'center',
       });
@@ -402,7 +458,7 @@ export class QuotePdfService {
         .fontSize(8)
         .fillColor(MUTED)
         .text(
-          `Page ${i - range.start + 1} of ${range.count}`,
+          this.l.page(i - range.start + 1, range.count),
           PAGE_MARGIN,
           doc.page.height - PAGE_MARGIN - 14,
           { width: TABLE_WIDTH, align: 'right' },
@@ -415,12 +471,19 @@ export class QuotePdfService {
     currency = '',
   ): string {
     const num = Number(value ?? 0);
-    return `${currency} ${num.toFixed(2)}`.trim();
+    // PDFKit's standard fonts lack the narrow no-break space used by fr-FR
+    const formatted = num
+      .toLocaleString(this.l.locale, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+      .replace(/[\u202f\u00a0]/g, ' ');
+    return `${formatted} ${currency}`.trim();
   }
 
   private formatDate(date: Date | string | null | undefined): string {
     if (!date) return '—';
-    return new Date(date).toLocaleDateString('en-GB', {
+    return new Date(date).toLocaleDateString(this.l.locale, {
       day: '2-digit',
       month: 'short',
       year: 'numeric',

@@ -15,6 +15,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { KnowledgeBaseModule } from '../knowledge-base/knowledge-base.module';
 import { Conversation } from '../conversations/entities/conversation.entity';
 import { Message } from '../conversations/entities/message.entity';
+import { Prospect } from '../prospects/entities/prospect.entity';
+import { Product } from '../products/entities/product.entity';
+import { Tenant } from '../tenants/entities/tenant.entity';
+import { ProductsModule } from '../products/products.module';
+import { QuotesModule } from '../quotes/quotes.module';
+import { CalendarModule } from '../calendar/calendar.module';
 
 import {
   OPENAI_PROVIDER,
@@ -41,10 +47,21 @@ import { AiService } from './ai.service';
 @Module({
   imports: [
     // Entity repositories
-    TypeOrmModule.forFeature([Conversation, Message]),
+    TypeOrmModule.forFeature([
+      Conversation,
+      Message,
+      Prospect,
+      Product,
+      Tenant,
+    ]),
 
     // RAG retrieval — exports RetrievalService and EmbeddingService
     KnowledgeBaseModule,
+
+    // Real business services behind the agent tools
+    ProductsModule,
+    QuotesModule,
+    CalendarModule,
   ],
   providers: [
     // ── Providers (registered with injection tokens) ──────────────────────

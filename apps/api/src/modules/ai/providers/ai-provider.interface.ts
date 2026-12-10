@@ -78,6 +78,8 @@ export interface ToolCall {
 export type StreamChunk =
   | { type: 'text'; content: string }
   | { type: 'tool_call'; toolCall: ToolCall }
+  /** Emitted by AiService after running a tool (not by providers) */
+  | { type: 'tool_result'; name: string; success: boolean; data: unknown }
   | {
       type: 'done';
       usage?: { promptTokens: number; completionTokens: number };

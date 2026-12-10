@@ -45,11 +45,15 @@ export class OpenAiProvider implements AiProvider {
     this.client = this.hasApiKey
       ? new OpenAI({
           apiKey,
-          baseURL: this.configService.get<string>('OPENAI_BASE_URL') || undefined,
+          baseURL:
+            this.configService.get<string>('OPENAI_BASE_URL') || undefined,
         })
       : null;
-    this.modelOverride = this.configService.get<string>('OPENAI_MODEL_OVERRIDE') || undefined;
-    this.embeddingModel = this.configService.get<string>('EMBEDDING_MODEL') || 'text-embedding-3-small';
+    this.modelOverride =
+      this.configService.get<string>('OPENAI_MODEL_OVERRIDE') || undefined;
+    this.embeddingModel =
+      this.configService.get<string>('EMBEDDING_MODEL') ||
+      'text-embedding-3-small';
 
     if (!this.hasApiKey) {
       this.logger.warn('OPENAI_API_KEY not set — OpenAI provider is disabled');
@@ -184,8 +188,11 @@ export class OpenAiProvider implements AiProvider {
           completionTokens = chunk.usage.completion_tokens ?? 0;
         }
 
-        if (choice.finish_reason === 'tool_calls') {
+        // OpenAI sets finish_reason 'tool_calls'; some compatible servers
+        // (Ollama) end with 'stop' instead, so also flush on any finish.
+        if (choice.finish_reason && toolCallAccumulators.size > 0) {
           for (const [, acc] of toolCallAccumulators) {
+            if (!acc.name) continue;
             let parsedArgs: Record<string, unknown> = {};
             try {
               parsedArgs = JSON.parse(acc.argumentsRaw) as Record<
@@ -204,6 +211,7 @@ export class OpenAiProvider implements AiProvider {
             };
             yield { type: 'tool_call', toolCall };
           }
+          toolCallAccumulators.clear();
         }
       }
 

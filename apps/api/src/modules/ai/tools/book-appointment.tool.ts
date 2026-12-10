@@ -1,49 +1,41 @@
+/**
+ * book_appointment — books a real appointment in the tenant calendar.
+ */
 import { ToolDefinition } from '../providers/ai-provider.interface';
 
 export const BOOK_APPOINTMENT_TOOL: ToolDefinition = {
   name: 'book_appointment',
   description:
-    'Schedule a meeting, demo, or call with the prospect. Use this when they express ' +
-    'interest in seeing a demo, having a call, or setting up a follow-up meeting.',
+    'Book a meeting, technical visit or call with the prospect in the team calendar. ' +
+    'Call it only once the prospect agreed on a precise date and time AND you already saved ' +
+    'their name and email with save_contact_info. Use check_availability first if unsure.',
   parameters: {
     type: 'object',
     properties: {
       title: {
         type: 'string',
-        description:
-          'Meeting title (e.g. "Product Demo with Acme Corp", "Follow-up Call")',
+        description: 'Meeting title, e.g. "Visite technique - Kit Villa"',
       },
       start_datetime: {
         type: 'string',
         description:
-          'ISO 8601 datetime for the start of the meeting (e.g. "2024-02-15T14:00:00Z"). ' +
-          'If the prospect gives a relative time like "tomorrow at 2pm", convert to ISO.',
+          'Local start date and time in the company time zone, format YYYY-MM-DDTHH:mm ' +
+          '(e.g. "2026-12-15T10:00"). Convert relative dates like "mardi prochain à 10h" using today\'s date.',
       },
       duration_minutes: {
         type: 'integer',
-        description: 'Duration of the meeting in minutes (default: 30)',
+        description: 'Duration in minutes (default: 60)',
         minimum: 15,
         maximum: 240,
       },
       meeting_type: {
         type: 'string',
         description: 'Type of meeting',
-        enum: [
-          'demo',
-          'discovery_call',
-          'follow_up',
-          'negotiation',
-          'onboarding',
-        ],
-      },
-      location: {
-        type: 'string',
-        description:
-          'Meeting location or video call link. Leave empty to use default video conferencing.',
+        enum: ['demo', 'call', 'meeting', 'follow_up', 'onboarding', 'other'],
       },
       notes: {
         type: 'string',
-        description: 'Additional agenda or preparation notes for the meeting',
+        description: 'Address, needs or anything the team should know',
       },
     },
     required: ['title', 'start_datetime'],
@@ -54,8 +46,6 @@ export interface BookAppointmentArgs {
   title: string;
   start_datetime: string;
   duration_minutes?: number;
-  meeting_type?:
-    'demo' | 'discovery_call' | 'follow_up' | 'negotiation' | 'onboarding';
-  location?: string;
+  meeting_type?: string;
   notes?: string;
 }

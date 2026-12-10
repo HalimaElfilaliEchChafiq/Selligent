@@ -1,51 +1,42 @@
+/**
+ * create_quote — builds a real quote from the tenant's product catalogue.
+ *
+ * The model only names the products and quantities: prices, taxes and
+ * currency always come from the catalogue, never from the model.
+ */
 import { ToolDefinition } from '../providers/ai-provider.interface';
 
 export const CREATE_QUOTE_TOOL: ToolDefinition = {
   name: 'create_quote',
   description:
-    'Create a price quote for the prospect. Use this when the prospect asks for pricing, ' +
-    'a proposal, or wants to know the cost of specific products/services.',
+    'Create a formal quote (devis) for the prospect from the product catalogue and email it as a PDF. ' +
+    'Call it only after the prospect asked for a quote AND you already saved their name and email ' +
+    'with save_contact_info. Never invent prices: prices are taken from the catalogue.',
   parameters: {
     type: 'object',
     properties: {
       title: {
         type: 'string',
-        description:
-          'Brief title for the quote (e.g. "Software License Proposal for Acme Corp")',
+        description: 'Short title for the quote, in the prospect language',
       },
       items: {
         type: 'array',
-        description: 'List of products or services to include in the quote',
+        description: 'Products to include in the quote',
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', description: 'Product or service name' },
-            description: { type: 'string', description: 'Brief description' },
-            quantity: { type: 'number', description: 'Quantity', minimum: 1 },
-            unit_price: {
-              type: 'number',
-              description: 'Price per unit in EUR',
-              minimum: 0,
+            product: {
+              type: 'string',
+              description: 'Exact product name or SKU from the catalogue',
             },
+            quantity: { type: 'number', description: 'Quantity', minimum: 1 },
           },
-          required: ['name', 'quantity', 'unit_price'],
+          required: ['product', 'quantity'],
         },
-      },
-      discount_percent: {
-        type: 'number',
-        description: 'Optional discount percentage (0-100)',
-        minimum: 0,
-        maximum: 100,
-      },
-      valid_days: {
-        type: 'integer',
-        description: 'Number of days the quote is valid for (default: 30)',
-        minimum: 1,
-        maximum: 365,
       },
       notes: {
         type: 'string',
-        description: 'Additional notes or terms to include in the quote',
+        description: 'Optional notes (installation city, roof type...)',
       },
     },
     required: ['title', 'items'],
@@ -55,12 +46,10 @@ export const CREATE_QUOTE_TOOL: ToolDefinition = {
 export interface CreateQuoteArgs {
   title: string;
   items: Array<{
-    name: string;
-    description?: string;
-    quantity: number;
-    unit_price: number;
+    product?: string;
+    /** Older argument names, still accepted */
+    name?: string;
+    quantity?: number;
   }>;
-  discount_percent?: number;
-  valid_days?: number;
   notes?: string;
 }

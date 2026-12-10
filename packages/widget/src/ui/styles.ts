@@ -192,6 +192,13 @@ export function getStyles(primaryColor: string): string {
       word-break: break-word;
       white-space: pre-wrap;
     }
+
+    .slg-link {
+      color: inherit;
+      text-decoration: underline;
+      word-break: break-all;
+      font-weight: 600;
+    }
     .slg-msg.user .slg-msg-bubble {
       background: var(--slg-user-bubble);
       color: var(--slg-user-text);

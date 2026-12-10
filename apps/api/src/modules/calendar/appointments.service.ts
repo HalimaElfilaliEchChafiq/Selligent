@@ -47,7 +47,7 @@ import { GoogleCalendarService } from './google-calendar.service';
 import { OutlookCalendarService } from './outlook-calendar.service';
 import { TokenEncryptionUtil } from './token-encryption.util';
 import { SortOrder } from '../../common/dto/pagination.dto';
-import { User } from '../users/entities/user.entity';
+import { User, UserStatus } from '../users/entities/user.entity';
 
 // ─── Time-slot types ──────────────────────────────────────────────────────────
 
@@ -251,7 +251,9 @@ export class AppointmentsService {
       });
       organizers = user ? [user] : [];
     } else {
-      organizers = await this.userRepository.find({ where: { tenantId } });
+      organizers = await this.userRepository.find({
+        where: { tenantId, status: UserStatus.ACTIVE },
+      });
     }
 
     const allSlots: TimeSlot[] = [];
@@ -774,6 +776,72 @@ export class AppointmentsService {
     });
   }
 
+  /** Email the prospect (advisor in copy) when the AI books an appointment. */
+  private async sendBookingConfirmation(appt: Appointment): Promise<void> {
+    if (!appt.prospect?.email) return;
+    const tenant = (await this.appointmentRepository.manager.query(
+      'SELECT name, default_language AS lang FROM tenants WHERE id = $1',
+      [appt.tenantId],
+    )) as Array<{ name: string; lang: string | null }>;
+    const company = tenant[0]?.name ?? 'Selligent';
+    const fr = (tenant[0]?.lang ?? 'en').startsWith('fr');
+    const tz = appt.timezone || 'UTC';
+    let when: string;
+    try {
+      when = new Intl.DateTimeFormat(fr ? 'fr-FR' : 'en-GB', {
+        timeZone: tz,
+        dateStyle: 'full',
+        timeStyle: 'short',
+      }).format(appt.startTime);
+    } catch {
+      when = appt.startTime.toUTCString();
+    }
+    const advisor = appt.organizer
+      ? `${appt.organizer.firstName} ${appt.organizer.lastName}`
+      : company;
+    const esc = (v: string) =>
+      v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+    const subject = fr
+      ? `Confirmation de votre rendez-vous — ${company}`
+      : `Your appointment is confirmed — ${company}`;
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
+        <h2 style="margin-bottom:4px">${esc(company)}</h2>
+        <p>${fr ? 'Bonjour' : 'Hello'} ${esc(appt.prospect.name ?? '')},</p>
+        <p>${
+          fr
+            ? 'Votre rendez-vous est confirmé :'
+            : 'Your appointment is confirmed:'
+        }</p>
+        <ul>
+          <li><strong>${esc(appt.title)}</strong></li>
+          <li>📅 ${esc(when)} (${esc(tz)})</li>
+          <li>👤 ${fr ? 'Conseiller' : 'Advisor'} : ${esc(advisor)}</li>
+          ${appt.description ? `<li>📝 ${esc(appt.description)}</li>` : ''}
+        </ul>
+        <p style="color:#6b7280;font-size:13px">${
+          fr
+            ? 'Pour modifier ou annuler, répondez simplement à cet email.'
+            : 'To reschedule or cancel, simply reply to this email.'
+        }</p>
+      </div>`;
+
+    const from =
+      this.configService.get<string>('SMTP_FROM') ?? 'noreply@selligent.local';
+    await this.transporter.sendMail({
+      from: `"${company.replace(/"/g, '')}" <${from}>`,
+      to: appt.prospect.email,
+      cc: appt.organizer?.email,
+      replyTo: appt.organizer?.email,
+      subject,
+      html,
+    });
+    this.logger.log(
+      `Booking confirmation for ${appt.id} sent to ${appt.prospect.email}`,
+    );
+  }
+
   // ─── AI tool: book from conversation context ──────────────────────────────────
 
   /**
@@ -801,12 +869,13 @@ export class AppointmentsService {
         (await this.getNextRoundRobinOrganizer(
           params.tenantId,
           new Date(params.startTime),
+          new Date(params.endTime),
         )) ?? undefined;
     }
 
     if (!organizerId) {
       throw new BadRequestException(
-        'No available organizers found for the requested time',
+        'No advisor is available at the requested time',
       );
     }
 
@@ -824,6 +893,13 @@ export class AppointmentsService {
 
     const appointment = await this.create(params.tenantId, dto);
 
+    // Confirmation to the prospect (and the advisor in copy), non-blocking
+    void this.sendBookingConfirmation(appointment).catch((err: unknown) =>
+      this.logger.error(
+        `Failed to send booking confirmation for ${appointment.id}: ${String(err)}`,
+      ),
+    );
+
     const start = appointment.startTime.toUTCString();
     const confirmationMessage =
       `Appointment booked: "${appointment.title}" on ${start}. ` +
@@ -839,19 +915,37 @@ export class AppointmentsService {
   private async getNextRoundRobinOrganizer(
     tenantId: string,
     date: Date,
+    end?: Date,
   ): Promise<string | null> {
     const dayStart = new Date(date);
     dayStart.setUTCHours(0, 0, 0, 0);
     const dayEnd = new Date(date);
     dayEnd.setUTCHours(23, 59, 59, 999);
 
-    const users = await this.userRepository.find({ where: { tenantId } });
+    // Only active team members (not invited or deactivated accounts)
+    const users = await this.userRepository.find({
+      where: { tenantId, status: UserStatus.ACTIVE },
+    });
     if (!users.length) return null;
 
     let minCount = Infinity;
     let selected: string | null = null;
 
     for (const user of users) {
+      // Skip members who already have an appointment at that time
+      if (end) {
+        const busy = await this.appointmentRepository.count({
+          where: {
+            organizerId: user.id,
+            tenantId,
+            status: AppointmentStatus.SCHEDULED,
+            startTime: LessThan(end),
+            endTime: MoreThan(date),
+          },
+        });
+        if (busy) continue;
+      }
+
       const count = await this.appointmentRepository.count({
         where: {
           organizerId: user.id,
