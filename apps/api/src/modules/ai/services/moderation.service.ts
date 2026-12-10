@@ -56,7 +56,11 @@ export class ModerationService {
    * Returns { flagged: false } if API key not configured (dev mode).
    */
   async moderate(text: string): Promise<ModerationResult> {
-    if (!this.client || !this.hasApiKey) {
+    if (
+      !this.client ||
+      !this.hasApiKey ||
+      this.configService.get<string>('MODERATION_ENABLED') === 'false'
+    ) {
       return { flagged: false, categories: [], score: 0 };
     }
 

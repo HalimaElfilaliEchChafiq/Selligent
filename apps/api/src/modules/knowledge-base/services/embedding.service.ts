@@ -26,13 +26,18 @@ export class EmbeddingService {
   private readonly logger = new Logger(EmbeddingService.name);
   private readonly client: OpenAI | null;
   private readonly hasApiKey: boolean;
+  private model: string = EMBEDDING_MODEL;
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('OPENAI_API_KEY') ?? '';
     this.hasApiKey = apiKey.trim().length > 0;
 
     if (this.hasApiKey) {
-      this.client = new OpenAI({ apiKey });
+      this.client = new OpenAI({
+        apiKey,
+        baseURL: this.configService.get<string>('OPENAI_BASE_URL') || undefined,
+      });
+      this.model = this.configService.get<string>('EMBEDDING_MODEL') || EMBEDDING_MODEL;
       this.logger.log(
         `EmbeddingService initialized — model: ${EMBEDDING_MODEL}`,
       );
@@ -58,12 +63,13 @@ export class EmbeddingService {
     }
 
     const response = await this.client.embeddings.create({
-      model: EMBEDDING_MODEL,
+      model: this.model,
       input: text.slice(0, 8000), // text-embedding-3-small max: 8191 tokens ≈ ~32k chars
+      ...dimensionsParam(this.model),
     });
 
     return {
-      embedding: response.data[0].embedding,
+      embedding: fitDimensions(response.data[0].embedding),
       model: EMBEDDING_MODEL,
     };
   }
@@ -95,15 +101,16 @@ export class EmbeddingService {
       );
 
       const response = await this.client.embeddings.create({
-        model: EMBEDDING_MODEL,
+        model: this.model,
         input: batch,
+        ...dimensionsParam(this.model),
       });
 
       // Sort by index to ensure correct ordering
       const sorted = response.data.sort((a, b) => a.index - b.index);
       results.push(
         ...sorted.map((item) => ({
-          embedding: item.embedding,
+          embedding: fitDimensions(item.embedding),
           model: EMBEDDING_MODEL,
         })),
       );
@@ -111,4 +118,19 @@ export class EmbeddingService {
 
     return results;
   }
+}
+
+function fitDimensions(vector: number[]): number[] {
+  if (vector.length === EMBEDDING_DIMENSIONS) return vector;
+  const cut = vector.slice(0, EMBEDDING_DIMENSIONS);
+  while (cut.length < EMBEDDING_DIMENSIONS) cut.push(0);
+  const norm = Math.sqrt(cut.reduce((sum, v) => sum + v * v, 0)) || 1;
+  return cut.map((v) => v / norm);
+}
+
+function dimensionsParam(model: string): { dimensions?: number } {
+  if (model.startsWith('text-embedding-3') || model.startsWith('gemini-embedding')) {
+    return { dimensions: EMBEDDING_DIMENSIONS };
+  }
+  return {};
 }

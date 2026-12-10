@@ -34,13 +34,22 @@ export class OpenAiProvider implements AiProvider {
   private readonly hasApiKey: boolean;
 
   // Circuit breaker state
+  private modelOverride: string | undefined;
+  private embeddingModel = 'text-embedding-3-small';
   private consecutiveFailures = 0;
   private circuitOpenedAt: number | null = null;
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('OPENAI_API_KEY') ?? '';
     this.hasApiKey = apiKey.trim().length > 0;
-    this.client = this.hasApiKey ? new OpenAI({ apiKey }) : null;
+    this.client = this.hasApiKey
+      ? new OpenAI({
+          apiKey,
+          baseURL: this.configService.get<string>('OPENAI_BASE_URL') || undefined,
+        })
+      : null;
+    this.modelOverride = this.configService.get<string>('OPENAI_MODEL_OVERRIDE') || undefined;
+    this.embeddingModel = this.configService.get<string>('EMBEDDING_MODEL') || 'text-embedding-3-small';
 
     if (!this.hasApiKey) {
       this.logger.warn('OPENAI_API_KEY not set — OpenAI provider is disabled');
@@ -117,7 +126,7 @@ export class OpenAiProvider implements AiProvider {
 
     try {
       const stream = await this.client.chat.completions.create({
-        model: params.model || 'gpt-4o-mini',
+        model: this.modelOverride || params.model || 'gpt-4o-mini',
         messages,
         tools,
         tool_choice: tools ? 'auto' : undefined,
@@ -224,7 +233,7 @@ export class OpenAiProvider implements AiProvider {
 
     try {
       const response = await this.client.chat.completions.create({
-        model: params.model || 'gpt-4o-mini',
+        model: this.modelOverride || params.model || 'gpt-4o-mini',
         messages,
         temperature: params.temperature ?? 0,
         max_tokens: params.maxTokens ?? 1024,
@@ -247,11 +256,18 @@ export class OpenAiProvider implements AiProvider {
     if (!this.client) return new Array(1536).fill(0);
 
     const response = await this.client.embeddings.create({
-      model: 'text-embedding-3-small',
+      model: this.embeddingModel,
+      ...(this.embeddingModel.startsWith('text-embedding-3') ||
+      this.embeddingModel.startsWith('gemini-embedding')
+        ? { dimensions: 1536 }
+        : {}),
       input: text.slice(0, 8000),
     });
 
-    return response.data[0].embedding;
+    const vector = response.data[0].embedding.slice(0, 1536);
+    while (vector.length < 1536) vector.push(0);
+    const norm = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0)) || 1;
+    return vector.map((v) => v / norm);
   }
 
   // ─── AiProvider: countTokens ─────────────────────────────────────────────
