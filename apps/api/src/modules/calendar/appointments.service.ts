@@ -75,6 +75,10 @@ const WORK_START_HOUR = 9; // 09:00 UTC
 const WORK_END_HOUR = 18; // 18:00 UTC
 const SLOT_STEP_MINS = 30; // granularity for slot generation
 
+import {
+  signOAuthState,
+  verifyOAuthState,
+} from '../../common/utils/oauth-state';
 @Injectable()
 export class AppointmentsService {
   private readonly logger = new Logger(AppointmentsService.name);
@@ -101,17 +105,23 @@ export class AppointmentsService {
 
   // ─── Calendar connection management ─────────────────────────────────────────
 
+  private get oauthSecret(): string {
+    return this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
+  }
+
   getGoogleAuthUrl(userId: string, tenantId: string): string {
-    const state = Buffer.from(
-      JSON.stringify({ userId, tenantId, provider: 'google' }),
-    ).toString('base64');
+    const state = signOAuthState(
+      { userId, tenantId, provider: 'google' },
+      this.oauthSecret,
+    );
     return this.googleService.generateAuthUrl(state);
   }
 
   async getOutlookAuthUrl(userId: string, tenantId: string): Promise<string> {
-    const state = Buffer.from(
-      JSON.stringify({ userId, tenantId, provider: 'outlook' }),
-    ).toString('base64');
+    const state = signOAuthState(
+      { userId, tenantId, provider: 'outlook' },
+      this.oauthSecret,
+    );
     return this.outlookService.generateAuthUrl(state);
   }
 
@@ -119,12 +129,11 @@ export class AppointmentsService {
     code: string,
     state: string,
   ): Promise<CalendarConnection> {
-    const { userId, tenantId } = JSON.parse(
-      Buffer.from(state, 'base64').toString('utf8'),
-    ) as {
-      userId: string;
-      tenantId: string;
-    };
+    const { userId, tenantId } = verifyOAuthState(
+      state,
+      this.oauthSecret,
+      'google',
+    );
 
     const tokens = await this.googleService.handleCallback(code);
     const encKey = this.getEncKey();
@@ -162,12 +171,11 @@ export class AppointmentsService {
     code: string,
     state: string,
   ): Promise<CalendarConnection> {
-    const { userId, tenantId } = JSON.parse(
-      Buffer.from(state, 'base64').toString('utf8'),
-    ) as {
-      userId: string;
-      tenantId: string;
-    };
+    const { userId, tenantId } = verifyOAuthState(
+      state,
+      this.oauthSecret,
+      'outlook',
+    );
 
     const tokens = await this.outlookService.handleCallback(code);
     const encKey = this.getEncKey();

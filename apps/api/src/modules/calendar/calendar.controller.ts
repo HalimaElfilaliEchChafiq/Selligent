@@ -36,6 +36,7 @@ import {
   Redirect,
   Res,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -46,6 +47,7 @@ import {
 } from '@nestjs/swagger';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AppointmentsService } from './appointments.service';
@@ -72,6 +74,47 @@ interface RequestUser {
 export class CalendarController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
+  private get webUrl(): string {
+    return process.env['WEB_URL'] ?? 'http://localhost:3000';
+  }
+
+  /** Consent URL for the dashboard (called with the JWT, then navigated to). */
+  @Get('connect/:provider/url')
+  @ApiOperation({ summary: 'Get the OAuth consent URL of a calendar' })
+  async getConnectUrl(
+    @CurrentUser() user: RequestUser,
+    @CurrentTenant() tenantId: string,
+    @Param('provider') provider: string,
+  ): Promise<{ url: string }> {
+    const prefix = provider === 'google' ? 'GOOGLE' : 'MICROSOFT';
+    const missing = ['CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI']
+      .map((k) => `${prefix}_${k}`)
+      .filter((k) => !process.env[k]);
+    if (
+      missing.length > 0 &&
+      (provider === 'google' || provider === 'outlook')
+    ) {
+      throw new BadRequestException({
+        message: `${provider} calendar is not configured on the server (missing ${missing.join(', ')})`,
+        error: 'INTEGRATION_NOT_CONFIGURED',
+      });
+    }
+    if (provider === 'google') {
+      return {
+        url: this.appointmentsService.getGoogleAuthUrl(user.id, tenantId),
+      };
+    }
+    if (provider === 'outlook') {
+      return {
+        url: await this.appointmentsService.getOutlookAuthUrl(
+          user.id,
+          tenantId,
+        ),
+      };
+    }
+    throw new BadRequestException(`Unsupported calendar provider: ${provider}`);
+  }
+
   // ─── OAuth: connect ────────────────────────────────────────────────────────
 
   @Get('connect/google')
@@ -86,6 +129,7 @@ export class CalendarController {
   }
 
   @Get('connect/google/callback')
+  @Public()
   @ApiOperation({
     summary: 'Handle Google OAuth callback and store connection',
   })
@@ -94,10 +138,13 @@ export class CalendarController {
     @Query('state') state: string,
     @Res() res: Response,
   ): Promise<void> {
-    await this.appointmentsService.handleGoogleCallback(code, state);
-    const frontendUrl =
-      process.env['APP_FRONTEND_URL'] ?? 'http://localhost:3001';
-    res.redirect(`${frontendUrl}/settings/integrations?connected=google`);
+    try {
+      await this.appointmentsService.handleGoogleCallback(code, state);
+      res.redirect(`${this.webUrl}/integrations?connected=google`);
+    } catch (err) {
+      const reason = encodeURIComponent((err as Error).message.slice(0, 120));
+      res.redirect(`${this.webUrl}/integrations?error=google&reason=${reason}`);
+    }
   }
 
   @Get('connect/outlook')
@@ -115,6 +162,7 @@ export class CalendarController {
   }
 
   @Get('connect/outlook/callback')
+  @Public()
   @ApiOperation({
     summary: 'Handle Outlook OAuth callback and store connection',
   })
@@ -123,10 +171,15 @@ export class CalendarController {
     @Query('state') state: string,
     @Res() res: Response,
   ): Promise<void> {
-    await this.appointmentsService.handleOutlookCallback(code, state);
-    const frontendUrl =
-      process.env['APP_FRONTEND_URL'] ?? 'http://localhost:3001';
-    res.redirect(`${frontendUrl}/settings/integrations?connected=outlook`);
+    try {
+      await this.appointmentsService.handleOutlookCallback(code, state);
+      res.redirect(`${this.webUrl}/integrations?connected=outlook`);
+    } catch (err) {
+      const reason = encodeURIComponent((err as Error).message.slice(0, 120));
+      res.redirect(
+        `${this.webUrl}/integrations?error=outlook&reason=${reason}`,
+      );
+    }
   }
 
   @Get('connections')

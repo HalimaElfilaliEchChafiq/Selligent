@@ -27,6 +27,8 @@ import {
   Query,
   Redirect,
   UseGuards,
+  Res,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -44,6 +46,10 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Public } from '../../common/decorators/public.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CrmSyncService, SyncJobPayload } from './crm-sync.service';
@@ -83,7 +89,10 @@ class TriggerSyncDto {
 @UseGuards(JwtAuthGuard)
 @Controller('crm-sync')
 export class CrmSyncController {
-  constructor(private readonly crmSyncService: CrmSyncService) {}
+  constructor(
+    private readonly crmSyncService: CrmSyncService,
+    private readonly configService: ConfigService,
+  ) {}
 
   // ─── Connections ─────────────────────────────────────────────────────────
 
@@ -93,37 +102,88 @@ export class CrmSyncController {
     return this.crmSyncService.getConnections(tenantId);
   }
 
+  /**
+   * Returns the CRM consent-screen URL. The dashboard calls it with its JWT,
+   * then sends the browser there (a plain link cannot carry the JWT).
+   */
+  @Get('connect/:provider/url')
+  @Permissions('crm:manage')
+  @ApiOperation({ summary: 'Get the OAuth consent URL of a CRM' })
+  @ApiParam({ name: 'provider', enum: CrmProvider })
+  async getOAuthUrl(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: RequestUser,
+    @Param('provider') provider: CrmProvider,
+  ) {
+    this.assertProvider(provider);
+    const prefix = provider.toUpperCase();
+    const missing = ['CLIENT_ID', 'CLIENT_SECRET', 'REDIRECT_URI']
+      .map((k) => `${prefix}_${k}`)
+      .filter((k) => !this.configService.get<string>(k));
+    if (missing.length > 0) {
+      throw new BadRequestException({
+        message: `${provider} is not configured on the server (missing ${missing.join(', ')})`,
+        error: 'INTEGRATION_NOT_CONFIGURED',
+      });
+    }
+    const url = await Promise.resolve(
+      this.crmSyncService.generateAuthUrl(provider, tenantId, user.id),
+    );
+    return { url };
+  }
+
   @Get('connect/:provider')
+  @Permissions('crm:manage')
   @ApiOperation({ summary: 'Generate OAuth URL and redirect to CRM auth page' })
   @ApiParam({ name: 'provider', enum: CrmProvider })
   @Redirect()
   async initiateOAuth(
     @CurrentTenant() tenantId: string,
+    @CurrentUser() user: RequestUser,
     @Param('provider') provider: CrmProvider,
   ) {
+    this.assertProvider(provider);
     const url = await Promise.resolve(
-      this.crmSyncService.generateAuthUrl(provider, tenantId),
+      this.crmSyncService.generateAuthUrl(provider, tenantId, user.id),
     );
     return { url, statusCode: HttpStatus.FOUND };
   }
 
+  /**
+   * OAuth redirect target, opened by the browser coming back from the CRM:
+   * no JWT here, the signed state identifies the tenant and the user.
+   */
   @Get('callback/:provider')
+  @Public()
   @ApiOperation({ summary: 'OAuth callback — exchange code for tokens' })
   @ApiParam({ name: 'provider', enum: CrmProvider })
   async oauthCallback(
     @Param('provider') provider: CrmProvider,
     @Query('code') code: string,
     @Query('state') state: string,
-    @CurrentUser() user: RequestUser,
-    @CurrentTenant() tenantId: string,
-  ) {
-    const connection = await this.crmSyncService.handleOAuthCallback(
-      provider,
-      code,
-      state,
-      user.id,
-    );
-    return { message: 'Connected successfully', connectionId: connection.id };
+    @Query('error') oauthError: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const web =
+      this.configService.get<string>('WEB_URL') ?? 'http://localhost:3000';
+    try {
+      this.assertProvider(provider);
+      if (oauthError || !code) throw new Error(oauthError ?? 'missing code');
+      await this.crmSyncService.handleOAuthCallback(provider, code, state);
+      res.redirect(`${web}/integrations?connected=${provider}`);
+    } catch (err) {
+      const reason = encodeURIComponent((err as Error).message.slice(0, 120));
+      res.redirect(`${web}/integrations?error=${provider}&reason=${reason}`);
+    }
+  }
+
+  private assertProvider(provider: string): void {
+    if (
+      provider !== CrmProvider.HUBSPOT &&
+      provider !== CrmProvider.SALESFORCE
+    ) {
+      throw new BadRequestException(`Unsupported CRM provider: ${provider}`);
+    }
   }
 
   @Delete('connections/:id')

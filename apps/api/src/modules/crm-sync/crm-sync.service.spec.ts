@@ -63,6 +63,7 @@ function encryptForTest(plaintext: string): string {
 
 // ─── Suite ────────────────────────────────────────────────────────────────────
 
+import { signOAuthState } from '../../common/utils/oauth-state';
 describe('CrmSyncService', () => {
   let service: CrmSyncService;
   let connectionRepo: jest.Mocked<any>;
@@ -103,6 +104,7 @@ describe('CrmSyncService', () => {
 
     const configService = makeMockConfigService({
       CRM_ENCRYPTION_KEY: 'a'.repeat(64), // 32-byte hex = 64 hex chars
+      JWT_ACCESS_SECRET: 'test-secret',
     });
 
     const module: TestingModule = await Test.createTestingModule({
@@ -167,12 +169,12 @@ describe('CrmSyncService', () => {
 
   describe('generateAuthUrl()', () => {
     it('delegates to HubSpot connector for HUBSPOT provider', () => {
-      service.generateAuthUrl(CrmProvider.HUBSPOT, 'tenant-1');
+      service.generateAuthUrl(CrmProvider.HUBSPOT, 'tenant-1', 'user-1');
       expect(hubspot.generateAuthUrl).toHaveBeenCalled();
     });
 
     it('delegates to Salesforce connector for SALESFORCE provider', () => {
-      service.generateAuthUrl(CrmProvider.SALESFORCE, 'tenant-1');
+      service.generateAuthUrl(CrmProvider.SALESFORCE, 'tenant-1', 'user-1');
       expect(salesforce.generateAuthUrl).toHaveBeenCalled();
     });
   });
@@ -180,17 +182,29 @@ describe('CrmSyncService', () => {
   // ─── handleOAuthCallback() ──────────────────────────────────────────────────
 
   describe('handleOAuthCallback()', () => {
-    const state = Buffer.from(
-      JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId: 'tenant-1' }),
-    ).toString('base64');
+    const state = signOAuthState(
+      { provider: CrmProvider.HUBSPOT, tenantId: 'tenant-1', userId: 'user-1' },
+      'test-secret',
+    );
+
+    it('rejects a forged (unsigned) state', async () => {
+      const forged = Buffer.from(
+        JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId: 'tenant-2' }),
+      ).toString('base64');
+      await expect(
+        service.handleOAuthCallback(CrmProvider.HUBSPOT, 'code-123', forged),
+      ).rejects.toThrow('Invalid or expired OAuth state');
+      expect(connectionRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a state signed for another provider', async () => {
+      await expect(
+        service.handleOAuthCallback(CrmProvider.SALESFORCE, 'code-123', state),
+      ).rejects.toThrow('Invalid or expired OAuth state');
+    });
 
     it('deactivates any existing connection for that tenant+provider', async () => {
-      await service.handleOAuthCallback(
-        CrmProvider.HUBSPOT,
-        'code-123',
-        state,
-        'user-1',
-      );
+      await service.handleOAuthCallback(CrmProvider.HUBSPOT, 'code-123', state);
       expect(connectionRepo.update).toHaveBeenCalledWith(
         { tenantId: 'tenant-1', provider: CrmProvider.HUBSPOT },
         { status: CrmConnectionStatus.INACTIVE },
@@ -202,31 +216,20 @@ describe('CrmSyncService', () => {
         CrmProvider.HUBSPOT,
         'code-123',
         state,
-        'user-1',
       );
       expect(connectionRepo.create).toHaveBeenCalled();
       expect(connectionRepo.save).toHaveBeenCalled();
     });
 
     it('sets connection status to ACTIVE', async () => {
-      await service.handleOAuthCallback(
-        CrmProvider.HUBSPOT,
-        'code-123',
-        state,
-        'user-1',
-      );
+      await service.handleOAuthCallback(CrmProvider.HUBSPOT, 'code-123', state);
       expect(connectionRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ status: CrmConnectionStatus.ACTIVE }),
       );
     });
 
     it('encrypts the access token before storing', async () => {
-      await service.handleOAuthCallback(
-        CrmProvider.HUBSPOT,
-        'code-123',
-        state,
-        'user-1',
-      );
+      await service.handleOAuthCallback(CrmProvider.HUBSPOT, 'code-123', state);
       const createCall = connectionRepo.create.mock.calls[0][0];
       // Encrypted value should not be the raw token
       expect(createCall.accessTokenEncrypted).not.toBe('hs-access-token');

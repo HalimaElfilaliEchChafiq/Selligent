@@ -80,6 +80,10 @@ const MAX_RETRIES = 6;
 const ENC_ALGO = 'aes-256-gcm';
 const ENC_KEY_LEN = 32;
 
+import {
+  signOAuthState,
+  verifyOAuthState,
+} from '../../common/utils/oauth-state';
 @Injectable()
 export class CrmSyncService implements OnModuleInit {
   private readonly logger = new Logger(CrmSyncService.name);
@@ -119,25 +123,29 @@ export class CrmSyncService implements OnModuleInit {
   generateAuthUrl(
     provider: CrmProvider,
     tenantId: string,
+    userId: string,
   ): string | Promise<string> {
-    const state = Buffer.from(JSON.stringify({ provider, tenantId })).toString(
-      'base64',
+    const state = signOAuthState(
+      { provider, tenantId, userId },
+      this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
     );
     return this.getConnector(provider).generateAuthUrl(state);
   }
 
+  /**
+   * OAuth callback. Public route: tenant and user come only from the signed
+   * state, never from the query string alone.
+   */
   async handleOAuthCallback(
     provider: CrmProvider,
     code: string,
     state: string,
-    connectedById: string,
   ): Promise<CrmConnection> {
-    const { tenantId } = JSON.parse(
-      Buffer.from(state, 'base64').toString(),
-    ) as {
-      provider: CrmProvider;
-      tenantId: string;
-    };
+    const { tenantId, userId: connectedById } = verifyOAuthState(
+      state,
+      this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+      provider,
+    );
 
     const connector = this.getConnector(provider);
     const tokens = await connector.exchangeCode(code, state);

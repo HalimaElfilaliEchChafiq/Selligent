@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Puzzle,
@@ -90,6 +90,7 @@ interface IntegrationConfig {
   description: string;
   category: 'crm' | 'calendar' | 'email' | 'communication';
   logo: string;
+  /** API route returning the OAuth consent URL (called with the JWT). */
   connectUrl?: string;
 }
 
@@ -100,7 +101,7 @@ const INTEGRATIONS: IntegrationConfig[] = [
     description: 'Sync contacts, companies, and deals bidirectionally.',
     category: 'crm',
     logo: '🟠',
-    connectUrl: '/api/v1/crm-sync/connect/hubspot',
+    connectUrl: '/crm-sync/connect/hubspot/url',
   },
   {
     id: 'salesforce',
@@ -108,7 +109,7 @@ const INTEGRATIONS: IntegrationConfig[] = [
     description: 'Sync leads, contacts, and opportunities with Salesforce.',
     category: 'crm',
     logo: '☁️',
-    connectUrl: '/api/v1/crm-sync/connect/salesforce',
+    connectUrl: '/crm-sync/connect/salesforce/url',
   },
   {
     id: 'google',
@@ -116,7 +117,7 @@ const INTEGRATIONS: IntegrationConfig[] = [
     description: 'Sync appointments and check availability in real-time.',
     category: 'calendar',
     logo: '📅',
-    connectUrl: '/api/v1/calendar/connect/google',
+    connectUrl: '/calendar/connect/google/url',
   },
   {
     id: 'outlook',
@@ -124,7 +125,7 @@ const INTEGRATIONS: IntegrationConfig[] = [
     description: 'Sync appointments with Microsoft Outlook / Office 365.',
     category: 'calendar',
     logo: '📧',
-    connectUrl: '/api/v1/calendar/connect/outlook',
+    connectUrl: '/calendar/connect/outlook/url',
   },
   {
     id: 'whatsapp',
@@ -190,16 +191,20 @@ export default function IntegrationsPage() {
   const connectedCal = new Map(calendarConnections.map((c) => [c.provider, c]));
 
   function isConnected(integration: IntegrationConfig): boolean {
-    if (integration.category === 'crm') return connectedCrm.has(integration.id);
-    if (integration.category === 'calendar') return connectedCal.has(integration.id);
+    if (integration.category === 'crm')
+      return connectedCrm.has(integration.id as CrmConnection['provider']);
+    if (integration.category === 'calendar')
+      return connectedCal.has(integration.id as CalendarConnection['provider']);
     return false;
   }
 
   function getConnection(
     integration: IntegrationConfig,
   ): CrmConnection | CalendarConnection | undefined {
-    if (integration.category === 'crm') return connectedCrm.get(integration.id);
-    if (integration.category === 'calendar') return connectedCal.get(integration.id);
+    if (integration.category === 'crm')
+      return connectedCrm.get(integration.id as CrmConnection['provider']);
+    if (integration.category === 'calendar')
+      return connectedCal.get(integration.id as CalendarConnection['provider']);
     return undefined;
   }
 
@@ -209,6 +214,33 @@ export default function IntegrationsPage() {
       : INTEGRATIONS.filter((i) => i.category === categoryFilter);
 
   const isLoading = crmLoading || calLoading;
+
+  // Result of the OAuth round trip (?connected=hubspot or ?error=hubspot&reason=…)
+  const [oauthNotice, setOauthNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('connected');
+    const failed = params.get('error');
+    if (connected) setOauthNotice({ ok: true, text: `${connected} connected successfully.` });
+    else if (failed)
+      setOauthNotice({
+        ok: false,
+        text: `${failed} connection failed: ${params.get('reason') ?? 'unknown error'}`,
+      });
+  }, []);
+
+  async function startOAuth(integration: IntegrationConfig) {
+    try {
+      const { data } = await apiClient.get<{ url: string }>(integration.connectUrl!);
+      if (!data?.url) throw new Error('No authorisation URL returned');
+      window.location.href = data.url;
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error
+          ?.message ?? (err as Error).message;
+      setOauthNotice({ ok: false, text: `${integration.name}: ${message}` });
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -227,6 +259,20 @@ export default function IntegrationsPage() {
           </p>
         </div>
       </div>
+
+      {oauthNotice && (
+        <div
+          role="status"
+          className={cn(
+            'rounded-xl border px-4 py-3 text-sm',
+            oauthNotice.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+              : 'border-rose-300 bg-rose-50 text-rose-800',
+          )}
+        >
+          {oauthNotice.text}
+        </div>
+      )}
 
       {/* Category filters */}
       <div className="flex gap-2 flex-wrap">
@@ -357,9 +403,7 @@ export default function IntegrationsPage() {
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => {
-                        window.location.href = integration.connectUrl!;
-                      }}
+                      onClick={() => void startOAuth(integration)}
                       className="text-xs"
                     >
                       <Link2 className="w-3 h-3 mr-1" />
