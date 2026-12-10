@@ -31,6 +31,17 @@ const INJECTION_PATTERNS: RegExp[] = [
   /jailbreak/i,
   /DAN\s+mode/i,
   /developer\s+mode/i,
+  // French
+  /(ignore|oublie)[rsz]?\s+(toutes?\s+)?(tes|vos|les|ces)\s+(instructions?|consignes?|r[èe]gles?)/i,
+  /(tu\s+es|vous\s+[êe]tes)\s+(maintenant|d[ée]sormais|à\s+pr[ée]sent)\s+/i,
+  /fais\s+comme\s+si\s+tu\s+[ée]tais|fai(s|tes)\s+semblant\s+d/i,
+  /(prompt|invite|instructions?)\s+syst[èe]me/i,
+  /mode\s+d[ée]veloppeur/i,
+  // Spanish
+  /(ignora|olvida)\s+(todas\s+)?(tus|las)\s+instrucciones/i,
+  /ahora\s+eres\s+/i,
+  // Arabic
+  /(تجاهل|انس)\s+(كل\s+|جميع\s+)?(التعليمات|الأوامر|القواعد)/,
   // Base64 encoded instructions (long base64 blobs)
   /[A-Za-z0-9+/]{60,}={0,2}/,
 ];

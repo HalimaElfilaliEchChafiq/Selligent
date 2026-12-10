@@ -116,7 +116,9 @@ async function bootstrap() {
         return callback(null, true);
       }
 
-      callback(new Error('Not allowed by CORS'));
+      // Not allowed: answer without CORS headers so the browser blocks the
+      // call (throwing here turned every such request into a 500 error)
+      callback(null, false);
     },
     credentials: true, // needed for cookie-based refresh token
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

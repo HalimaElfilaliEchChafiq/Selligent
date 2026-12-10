@@ -8,6 +8,7 @@ import {
   ExecutionContext,
   Injectable,
   NestInterceptor,
+  StreamableFile,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { map, Observable } from 'rxjs';
@@ -78,14 +79,20 @@ export class TransformInterceptor<T> implements NestInterceptor<
     const request = context.switchToHttp().getRequest();
 
     return next.handle().pipe(
-      map((data) => ({
-        success: true,
-        data: stripSensitiveFields(data) as T,
-        meta: {
-          timestamp: new Date().toISOString(),
-          correlationId: request.correlationId,
-        },
-      })),
+      map((data) => {
+        // Files (PDF, CSV, exports) must reach the client untouched
+        if (data instanceof StreamableFile || Buffer.isBuffer(data)) {
+          return data as unknown as ApiResponse<T>;
+        }
+        return {
+          success: true,
+          data: stripSensitiveFields(data) as T,
+          meta: {
+            timestamp: new Date().toISOString(),
+            correlationId: request.correlationId,
+          },
+        };
+      }),
     );
   }
 }

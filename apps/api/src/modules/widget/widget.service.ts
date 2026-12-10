@@ -14,7 +14,12 @@
  *    permissions: ["widget:chat"], visitorId }
  *  TTL: 24 hours
  */
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Tenant, TenantStatus } from '../tenants/entities/tenant.entity';
 import {
   Prospect,
@@ -66,6 +71,7 @@ export class WidgetService {
     dto: WidgetInitDto,
     ipAddress?: string,
     userAgent?: string,
+    origin?: string,
   ): Promise<WidgetInitResponse> {
     // ── Resolve tenant from API key ────────────────────────────────────────
     const tenantId = this.resolveApiKey(dto.apiKey);
@@ -91,6 +97,14 @@ export class WidgetService {
       throw new UnauthorizedException({
         message: 'Widget is not configured or inactive for this tenant',
         error: 'WIDGET_NOT_CONFIGURED',
+      });
+    }
+
+    // ── The public key only works on the company's own websites ────────────
+    if (!this.isAllowedSite(config.allowedDomains, origin ?? dto.url)) {
+      throw new ForbiddenException({
+        message: 'This website is not allowed to use this widget',
+        error: 'WIDGET_DOMAIN_NOT_ALLOWED',
       });
     }
 
@@ -199,6 +213,33 @@ export class WidgetService {
       metadata: {},
     });
     return this.widgetConfigRepo.save(created);
+  }
+
+  /**
+   * allowedDomains: ["atlas-solar.ma"] also allows www.atlas-solar.ma and
+   * any sub-domain. An empty list allows every site.
+   */
+  private isAllowedSite(
+    allowedDomains: string[] | null | undefined,
+    siteUrl?: string,
+  ): boolean {
+    const domains = (allowedDomains ?? [])
+      .map((d) =>
+        d
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, '')
+          .replace(/[/:].*$/, ''),
+      )
+      .filter(Boolean);
+    if (!domains.length) return true;
+    let host: string;
+    try {
+      host = new URL(siteUrl ?? '').hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+    return domains.some((d) => host === d || host.endsWith(`.${d}`));
   }
 
   async updateConfig(

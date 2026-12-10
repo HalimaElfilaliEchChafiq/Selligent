@@ -12,6 +12,7 @@
  *  POST   /search                 — Semantic search                   [knowledge_base:read]
  */
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -103,6 +104,9 @@ export class KnowledgeBaseController {
     @CurrentUser() currentUser: User,
     @CurrentTenant() tenantId: string,
   ) {
+    if (!file) throw new BadRequestException('A file is required');
+    // Extension, MIME type and real content (magic bytes) must all agree
+    this.fileValidation.validate(file);
     return this.knowledgeBaseService.uploadDocument(
       file,
       tenantId,

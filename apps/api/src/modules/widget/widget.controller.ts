@@ -54,8 +54,9 @@ export class WidgetController {
     @Body() dto: WidgetInitDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('origin') origin?: string,
   ) {
-    return this.widgetService.init(dto, ip, userAgent);
+    return this.widgetService.init(dto, ip, userAgent, origin);
   }
 
   // ─── Visitor conversation ────────────────────────────────────────────────

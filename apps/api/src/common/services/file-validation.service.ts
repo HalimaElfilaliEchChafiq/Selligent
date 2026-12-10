@@ -46,6 +46,26 @@ const MAGIC_BYTES: Array<{ signature: Buffer; mime: string }> = [
   }, // Compound doc (doc/xls)
 ];
 
+/** The signature each binary extension must start with */
+const EXPECTED_MAGIC: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.docx': 'application/zip',
+  '.xlsx': 'application/zip',
+  '.doc': 'application/msword',
+  '.xls': 'application/msword',
+};
+
+/** Executables and scripts are never accepted, whatever their name */
+const EXECUTABLE_SIGNATURES: Buffer[] = [
+  Buffer.from([0x4d, 0x5a]), // MZ — Windows .exe/.dll
+  Buffer.from([0x7f, 0x45, 0x4c, 0x46]), // ELF — Linux
+  Buffer.from([0xfe, 0xed, 0xfa, 0xce]), // Mach-O
+  Buffer.from([0xfe, 0xed, 0xfa, 0xcf]),
+  Buffer.from([0xcf, 0xfa, 0xed, 0xfe]),
+  Buffer.from([0xca, 0xfe, 0xba, 0xbe]), // Mach-O universal / Java class
+  Buffer.from('#!'), // shell scripts
+];
+
 /** EICAR test string — detects placeholder AV integration */
 const EICAR_SIGNATURE =
   'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
@@ -115,26 +135,52 @@ export class FileValidationService {
     };
   }
 
-  /** Inspect file header bytes to verify file type */
+  /**
+   * Inspect file header bytes to verify the real file type. The content
+   * must match the extension: an executable renamed to .pdf is rejected.
+   */
   private detectMimeFromBytes(buffer: Buffer, ext: string): string {
-    // Text files have no magic bytes — accept as-is for txt/csv/md
+    const head = buffer.subarray(0, 8);
+    if (
+      EXECUTABLE_SIGNATURES.some((sig) =>
+        head.subarray(0, sig.length).equals(sig),
+      )
+    ) {
+      this.logger.warn('Executable content rejected', { ext });
+      throw new BadRequestException(
+        'File content is not allowed (executable or script detected)',
+      );
+    }
+
+    // Text files have no magic bytes: they must simply not be binary
     const textExtensions = ['.txt', '.csv', '.md'];
     if (textExtensions.includes(ext)) {
+      if (buffer.subarray(0, 8192).includes(0)) {
+        throw new BadRequestException(
+          `File content does not match its extension '${ext}'`,
+        );
+      }
       return `text/${ext === '.md' ? 'markdown' : 'plain'}`;
     }
 
-    for (const { signature, mime } of MAGIC_BYTES) {
-      if (
+    const detected = MAGIC_BYTES.find(
+      ({ signature }) =>
         buffer.length >= signature.length &&
-        buffer.subarray(0, signature.length).equals(signature)
-      ) {
-        return mime;
-      }
+        buffer.subarray(0, signature.length).equals(signature),
+    )?.mime;
+
+    const expected = EXPECTED_MAGIC[ext];
+    if (expected && detected !== expected) {
+      this.logger.warn('File content does not match extension', {
+        ext,
+        detected: detected ?? 'unknown',
+      });
+      throw new BadRequestException(
+        `File content does not match its extension '${ext}'`,
+      );
     }
 
-    this.logger.warn('Could not detect MIME from magic bytes', { ext });
-    // Fall back to mime-types lookup — acceptable for known extensions
-    return mime.lookup(ext) || 'application/octet-stream';
+    return detected ?? (mime.lookup(ext) || 'application/octet-stream');
   }
 
   /** Placeholder virus scan — detects EICAR test string, logs ClamAV hook point */
