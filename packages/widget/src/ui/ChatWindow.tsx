@@ -310,7 +310,7 @@ export function ChatWindow({ connection, config, conversationId, onRequestConver
         {/* Footer */}
         <div class="slg-footer">
           Powered by{' '}
-          <a href="https://selligent.io" target="_blank" rel="noopener">
+          <a href="https://seligeni.com" target="_blank" rel="noopener">
             Selligent
           </a>
         </div>
