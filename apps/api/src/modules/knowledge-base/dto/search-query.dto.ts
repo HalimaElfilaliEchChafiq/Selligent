@@ -35,8 +35,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Minimum similarity score threshold (0–1). Lower = more results, less relevant.',
-    default: 0.7,
+      'Minimum similarity score threshold (0–1). Lower = more results, less relevant. Defaults to RAG_SIMILARITY_THRESHOLD (0.65).',
     minimum: 0,
     maximum: 1,
   })
@@ -45,5 +44,5 @@ export class SearchQueryDto {
   @Min(0)
   @Max(1)
   @Type(() => Number)
-  threshold?: number = 0.7;
+  threshold?: number;
 }

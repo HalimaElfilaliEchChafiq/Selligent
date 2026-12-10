@@ -49,8 +49,22 @@ export class EmbeddingService {
     }
   }
 
+  /** True when a real embedding provider is configured. */
+  get isEnabled(): boolean {
+    return this.hasApiKey && this.client !== null;
+  }
+
   /**
-   * Generate an embedding for a single text string.
+   * nomic-embed-text is trained with task prefixes: without them, queries and
+   * documents land in the same region and every similarity looks alike.
+   */
+  private withTaskPrefix(text: string, kind: 'query' | 'document'): string {
+    if (!this.model.startsWith('nomic-embed')) return text;
+    return `${kind === 'query' ? 'search_query' : 'search_document'}: ${text}`;
+  }
+
+  /**
+   * Generate an embedding for a search query (a single text string).
    * Returns a zero vector if no API key is configured.
    */
   async embedText(text: string): Promise<EmbeddingResult> {
@@ -63,7 +77,7 @@ export class EmbeddingService {
 
     const response = await this.client.embeddings.create({
       model: this.model,
-      input: text.slice(0, 8000), // text-embedding-3-small max: 8191 tokens ≈ ~32k chars
+      input: this.withTaskPrefix(text.slice(0, 8000), 'query'), // text-embedding-3-small max: 8191 tokens ≈ ~32k chars
       ...dimensionsParam(this.model),
     });
 
@@ -79,6 +93,7 @@ export class EmbeddingService {
    * Returns zero vectors for all items if no API key is configured.
    */
   async embedBatch(texts: string[]): Promise<EmbeddingResult[]> {
+    // Batches always hold content to be searched (chunks, products)
     if (!this.hasApiKey || !this.client) {
       return texts.map(() => ({
         embedding: new Array(EMBEDDING_DIMENSIONS).fill(0),
@@ -92,7 +107,7 @@ export class EmbeddingService {
     for (let i = 0; i < texts.length; i += MAX_BATCH_SIZE) {
       const batch = texts
         .slice(i, i + MAX_BATCH_SIZE)
-        .map((t) => t.slice(0, 8000));
+        .map((t) => this.withTaskPrefix(t.slice(0, 8000), 'document'));
 
       this.logger.debug(
         `Embedding batch ${Math.floor(i / MAX_BATCH_SIZE) + 1}/${Math.ceil(texts.length / MAX_BATCH_SIZE)} ` +

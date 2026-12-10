@@ -20,6 +20,9 @@ const badgeVariants = cva(
         info: 'bg-[hsl(220_90%_60%/0.12)] text-[hsl(220,90%,50%)] border border-[hsl(220_90%_60%/0.2)]',
         outline:
           'border border-[var(--color-border)] text-[var(--color-text-muted)] bg-transparent',
+        // Muted, neutral badge (used by several pages for secondary statuses)
+        secondary:
+          'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] border border-[var(--color-border)]',
       },
     },
     defaultVariants: {

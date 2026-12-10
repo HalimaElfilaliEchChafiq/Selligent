@@ -59,8 +59,6 @@ const AGENT_TOOLS = [
 
 /** Number of RAG chunks to retrieve per message */
 const RAG_TOP_K = 5;
-/** Minimum similarity for RAG chunks */
-const RAG_THRESHOLD = 0.65;
 
 export interface ProcessMessageParams {
   tenantId: string;
@@ -152,7 +150,7 @@ export class AiService {
         tenantId,
         sanitized,
         RAG_TOP_K,
-        RAG_THRESHOLD,
+        // threshold: RetrievalService default (RAG_SIMILARITY_THRESHOLD)
       );
       this.logger.debug(
         `RAG: retrieved ${ragChunks.length} chunks for: "${sanitized.slice(0, 60)}..."`,

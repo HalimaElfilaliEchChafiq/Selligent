@@ -18,7 +18,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import OpenAI from 'openai';
+import { EmbeddingService } from '../knowledge-base/services/embedding.service';
 import { Product } from './entities/product.entity';
 import { Category } from './entities/category.entity';
 import { ProductPromotion } from './entities/product-promotion.entity';
@@ -50,7 +50,6 @@ export interface SemanticSearchResult {
 @Injectable()
 export class ProductsService {
   private readonly logger = new Logger(ProductsService.name);
-  private readonly openai: OpenAI | null;
 
   constructor(
     @InjectRepository(Product)
@@ -61,10 +60,10 @@ export class ProductsService {
     private readonly promotionRepository: Repository<ProductPromotion>,
     private readonly dataSource: DataSource,
     private readonly configService: ConfigService,
+    // Shared client: honours OPENAI_BASE_URL and EMBEDDING_MODEL
+    private readonly embeddingService: EmbeddingService,
   ) {
-    const apiKey = this.configService.get<string>('OPENAI_API_KEY');
-    this.openai = apiKey ? new OpenAI({ apiKey }) : null;
-    if (!apiKey) {
+    if (!this.embeddingService.isEnabled) {
       this.logger.warn('OPENAI_API_KEY not set — product embeddings disabled');
     }
   }
@@ -337,7 +336,7 @@ export class ProductsService {
    * Fire-and-forget — called after create/update, does NOT block the response.
    */
   async generateAndSaveEmbedding(productId: string): Promise<void> {
-    if (!this.openai) return;
+    if (!this.embeddingService.isEnabled) return;
 
     try {
       const product = await this.productRepository.findOne({
@@ -348,13 +347,9 @@ export class ProductsService {
       const text = this.buildTextForEmbedding(product);
       if (!text.trim()) return;
 
-      const response = await this.openai.embeddings.create({
-        model: 'text-embedding-3-small',
-        input: text,
-        encoding_format: 'float',
-      });
-
-      const vector = response.data[0]?.embedding;
+      const [{ embedding: vector }] = await this.embeddingService.embedBatch([
+        text,
+      ]);
       if (!vector) return;
 
       // Persist as text — pgvector cast is applied in semantic search queries
@@ -414,18 +409,14 @@ export class ProductsService {
     query: string,
     limit = 10,
   ): Promise<SemanticSearchResult[]> {
-    if (!this.openai) {
+    if (!this.embeddingService.isEnabled) {
       throw new BadRequestException(
         'Semantic search is unavailable — OPENAI_API_KEY is not configured',
       );
     }
 
-    const response = await this.openai.embeddings.create({
-      model: 'text-embedding-3-small',
-      input: query,
-      encoding_format: 'float',
-    });
-    const queryVector = response.data[0]?.embedding;
+    const { embedding: queryVector } =
+      await this.embeddingService.embedText(query);
     if (!queryVector) {
       throw new BadRequestException('Failed to generate query embedding');
     }

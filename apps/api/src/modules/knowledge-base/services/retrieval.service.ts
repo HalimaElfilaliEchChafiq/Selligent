@@ -5,6 +5,7 @@
  * This is the single entry point for any module that needs RAG (Retrieval-Augmented Generation).
  */
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 
@@ -34,12 +35,25 @@ export interface RetrievalResult {
 export class RetrievalService {
   private readonly logger = new Logger(RetrievalService.name);
 
+  /**
+   * Default minimum similarity. Depends on the embedding model: 0.65 suits
+   * OpenAI text-embedding-3; multilingual local models such as bge-m3 score
+   * lower overall (≈0.4). Override with RAG_SIMILARITY_THRESHOLD.
+   */
+  readonly defaultThreshold: number;
+
   constructor(
     private readonly embeddingService: EmbeddingService,
     private readonly vectorStore: VectorStoreService,
     @InjectRepository(Document)
     private readonly documentRepository: Repository<Document>,
-  ) {}
+    configService: ConfigService,
+  ) {
+    const fromEnv = parseFloat(
+      configService.get<string>('RAG_SIMILARITY_THRESHOLD') ?? '',
+    );
+    this.defaultThreshold = Number.isFinite(fromEnv) ? fromEnv : 0.65;
+  }
 
   /**
    * Run the full retrieval pipeline for a natural language query.
@@ -59,7 +73,7 @@ export class RetrievalService {
     tenantId: string,
     query: string,
     topK = 5,
-    threshold = 0.7,
+    threshold: number = this.defaultThreshold,
   ): Promise<RetrievalResult[]> {
     this.logger.debug(
       `Retrieving for tenant ${tenantId}: "${query.slice(0, 80)}..." (topK=${topK}, threshold=${threshold})`,

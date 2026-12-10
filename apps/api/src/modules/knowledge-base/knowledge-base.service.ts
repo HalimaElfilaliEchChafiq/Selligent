@@ -80,16 +80,22 @@ export class KnowledgeBaseService {
     // Validate file type and size
     this.storageService.validateFile(file.mimetype, file.size);
 
+    // Multer decodes multipart filenames as latin1, while browsers send UTF-8:
+    // re-decode so "Présentation.pdf" is not stored as "PrÃ©sentation.pdf"
+    const originalName = Buffer.from(file.originalname, 'latin1').toString(
+      'utf8',
+    );
+
     // Build tenant-scoped S3 key
     const s3Key = StorageService.buildKey(
       tenantId,
       'knowledge-base',
-      file.originalname,
+      originalName,
     );
 
     // Upload to S3
     this.logger.log(
-      `Uploading document for tenant ${tenantId}: ${file.originalname}`,
+      `Uploading document for tenant ${tenantId}: ${originalName}`,
     );
     await this.storageService.upload(
       file.buffer,
@@ -102,7 +108,7 @@ export class KnowledgeBaseService {
     const docType = MIME_TO_DOC_TYPE[file.mimetype] ?? DocumentType.TXT;
     const document = this.documentRepository.create({
       tenantId,
-      name: nameOverride || file.originalname,
+      name: nameOverride || originalName,
       type: docType,
       status: DocumentStatus.PENDING,
       fileUrl: s3Key,
@@ -264,7 +270,7 @@ export class KnowledgeBaseService {
       tenantId,
       dto.query,
       dto.topK ?? 5,
-      dto.threshold ?? 0.7,
+      dto.threshold, // undefined → RAG_SIMILARITY_THRESHOLD default
     );
   }
 }

@@ -25,12 +25,14 @@ import { CategoriesService } from './categories.service';
 import { ProductsController } from './products.controller';
 import { CategoriesController } from './categories.controller';
 
+import { KnowledgeBaseModule } from '../knowledge-base/knowledge-base.module';
 import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Product, Category, ProductPromotion]),
     StorageModule, // for S3 image upload presigned URLs
+    KnowledgeBaseModule, // shared EmbeddingService
   ],
   controllers: [ProductsController, CategoriesController],
   providers: [ProductsService, CategoriesService],

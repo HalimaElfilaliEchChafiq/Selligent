@@ -13,6 +13,7 @@ import {
   ToggleRight,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { useTenant } from '@/hooks/use-tenant';
 import { DataTable, type ColumnDef } from '@/components/data/data-table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -29,8 +30,11 @@ interface Product {
   description?: string;
   sku?: string;
   type: 'product' | 'service';
-  price: number;
+  /** Unit price excluding tax — the API returns decimals as strings */
+  unitPrice: number | string;
+  taxRate?: number | string;
   currency: string;
+  metadata?: { sku?: string } & Record<string, unknown>;
   isActive: boolean;
   categoryId?: string;
   category?: { id: string; name: string };
@@ -66,6 +70,30 @@ async function updateProduct(id: string, dto: Record<string, unknown>): Promise<
   return data;
 }
 
+/** Form state → API payload (price is `unitPrice`, sku lives in metadata) */
+function toApiPayload(
+  form: {
+    name: string;
+    description: string;
+    sku: string;
+    type: 'product' | 'service';
+    price: string;
+    currency: string;
+    isActive: boolean;
+  },
+  existingMetadata?: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    name: form.name,
+    description: form.description,
+    type: form.type,
+    unitPrice: Number(form.price),
+    currency: form.currency,
+    isActive: form.isActive,
+    metadata: { ...(existingMetadata ?? {}), sku: form.sku || undefined },
+  };
+}
+
 async function deleteProduct(id: string): Promise<void> {
   await apiClient.delete(`/products/${id}`);
 }
@@ -76,13 +104,20 @@ export default function ProductsPage() {
   const queryClient = useQueryClient();
   const [showDialog, setShowDialog] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  let tenantCurrency = 'USD';
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    tenantCurrency = useTenant().tenant?.defaultCurrency ?? 'USD';
+  } catch {
+    // outside TenantProvider
+  }
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     sku: '',
     type: 'product' as 'product' | 'service',
     price: '',
-    currency: 'USD',
+    currency: tenantCurrency,
     isActive: true,
   });
 
@@ -95,8 +130,8 @@ export default function ProductsPage() {
   const createMutation = useMutation({
     mutationFn: () =>
       editingProduct
-        ? updateProduct(editingProduct.id, { ...formData, price: Number(formData.price) })
-        : createProduct({ ...formData, price: Number(formData.price) }),
+        ? updateProduct(editingProduct.id, toApiPayload(formData, editingProduct.metadata))
+        : createProduct(toApiPayload(formData)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
       closeDialog();
@@ -121,7 +156,7 @@ export default function ProductsPage() {
       sku: '',
       type: 'product',
       price: '',
-      currency: 'USD',
+      currency: tenantCurrency,
       isActive: true,
     });
     setShowDialog(true);
@@ -132,9 +167,9 @@ export default function ProductsPage() {
     setFormData({
       name: product.name,
       description: product.description ?? '',
-      sku: product.sku ?? '',
+      sku: product.metadata?.sku ?? '',
       type: product.type,
-      price: String(product.price),
+      price: String(Number(product.unitPrice)),
       currency: product.currency,
       isActive: product.isActive,
     });
@@ -159,7 +194,9 @@ export default function ProductsPage() {
           </div>
           <div>
             <p className="text-sm font-medium text-[var(--color-text)]">{row.name}</p>
-            {row.sku && <p className="text-xs text-[var(--color-text-muted)]">SKU: {row.sku}</p>}
+            {row.metadata?.sku && (
+              <p className="text-xs text-[var(--color-text-muted)]">SKU: {row.metadata.sku}</p>
+            )}
           </div>
         </div>
       ),
@@ -177,13 +214,13 @@ export default function ProductsPage() {
     },
     {
       id: 'price',
-      header: 'Price',
-      accessorKey: 'price',
+      header: 'Price (excl. tax)',
+      accessorKey: 'unitPrice',
       sortable: true,
       cell: (row) => (
         <span className="text-sm font-semibold text-[var(--color-text)]">
-          {new Intl.NumberFormat('en-US', { style: 'currency', currency: row.currency }).format(
-            row.price,
+          {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: row.currency }).format(
+            Number(row.unitPrice),
           )}
         </span>
       ),
