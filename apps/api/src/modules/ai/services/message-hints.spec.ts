@@ -42,9 +42,8 @@ describe('dateHints()', () => {
   });
 
   it('returns nothing for absolute dates or no date', () => {
-    expect(dateHints('mardi 15 décembre à 11h', TZ, NOW)).toEqual([
-      '"mardi" = Tuesday 2026-12-15',
-    ]);
+    expect(dateHints('mardi 15 décembre à 11h', TZ, NOW)).toEqual([]);
+    expect(dateHints('mardi 22 décembre à 11h', TZ, NOW)).toEqual([]);
     expect(dateHints('Quels sont vos prix ?', TZ, NOW)).toEqual([]);
   });
 });

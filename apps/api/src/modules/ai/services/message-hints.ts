@@ -88,11 +88,13 @@ export function dateHints(
   for (const names of [FR_DAYS, EN_DAYS, ES_DAYS]) {
     names.forEach((name, weekday) => {
       const re = new RegExp(
-        `(?:^|[^\\p{L}])((?:next\\s+|el\\s+próximo\\s+)?${name}(?:\\s+(?:prochain|próximo|que\\s+viene))?)(?![\\p{L}])`,
+        `(?:^|[^\\p{L}])((?:next\\s+|el\\s+próximo\\s+)?${name}(?:\\s+(?:prochain|próximo|que\\s+viene))?)(?![\\p{L}])(?!\\s*\\d)`,
         'u',
       );
       const m = t.match(re);
       if (!m) return;
+      // A weekday followed by a day number ("mardi 22") is an absolute date:
+      // no hint, the model reads it as written.
       // Next occurrence strictly after today (same weekday -> next week)
       const delta = (weekday - today.getUTCDay() + 7) % 7 || 7;
       hints.push(`"${m[1]}" = ${describe(plus(delta))}`);
