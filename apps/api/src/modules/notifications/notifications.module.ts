@@ -52,6 +52,7 @@ import { InAppDispatcher } from './channels/in-app.dispatcher';
 
 // ── External Modules ──────────────────────────────────────────────────────────
 import { EmailModule } from '../email/email.module';
+import { EventsModule } from '../../events/events.module';
 import { QUEUES } from '../../jobs/jobs.module';
 
 @Module({
@@ -77,6 +78,9 @@ import { QUEUES } from '../../jobs/jobs.module';
 
     // ── Email (for email channel dispatch) ────────────────────────────────
     EmailModule,
+
+    // ── Domain event bus (EventBusService) ────────────────────────────────
+    EventsModule,
   ],
   controllers: [NotificationsController],
   providers: [

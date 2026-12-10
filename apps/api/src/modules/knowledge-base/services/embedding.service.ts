@@ -37,10 +37,9 @@ export class EmbeddingService {
         apiKey,
         baseURL: this.configService.get<string>('OPENAI_BASE_URL') || undefined,
       });
-      this.model = this.configService.get<string>('EMBEDDING_MODEL') || EMBEDDING_MODEL;
-      this.logger.log(
-        `EmbeddingService initialized — model: ${EMBEDDING_MODEL}`,
-      );
+      this.model =
+        this.configService.get<string>('EMBEDDING_MODEL') || EMBEDDING_MODEL;
+      this.logger.log(`EmbeddingService initialized — model: ${this.model}`);
     } else {
       this.client = null;
       this.logger.warn(
@@ -70,7 +69,7 @@ export class EmbeddingService {
 
     return {
       embedding: fitDimensions(response.data[0].embedding),
-      model: EMBEDDING_MODEL,
+      model: this.model,
     };
   }
 
@@ -111,7 +110,7 @@ export class EmbeddingService {
       results.push(
         ...sorted.map((item) => ({
           embedding: fitDimensions(item.embedding),
-          model: EMBEDDING_MODEL,
+          model: this.model,
         })),
       );
     }
@@ -129,7 +128,10 @@ function fitDimensions(vector: number[]): number[] {
 }
 
 function dimensionsParam(model: string): { dimensions?: number } {
-  if (model.startsWith('text-embedding-3') || model.startsWith('gemini-embedding')) {
+  if (
+    model.startsWith('text-embedding-3') ||
+    model.startsWith('gemini-embedding')
+  ) {
     return { dimensions: EMBEDDING_DIMENSIONS };
   }
   return {};

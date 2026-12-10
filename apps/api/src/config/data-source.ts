@@ -76,6 +76,15 @@ import { WidgetConfig } from '../modules/widget/entities/widget-config.entity';
 // common
 import { AuditLog } from '../common/entities/audit-log.entity';
 
+// missing from the original list (added so the CLI sees every entity)
+import { WhatsAppTemplate } from '../modules/channels/whatsapp/entities/whatsapp-template.entity';
+import { ExchangeRate } from '../modules/crm/entities/exchange-rate.entity';
+import { EmailConsent } from '../modules/email/entities/email-consent.entity';
+import { EmailSequenceEnrollment } from '../modules/email/entities/email-sequence-enrollment.entity';
+import { UsageRecord } from '../modules/payments/entities/usage-record.entity';
+import { ProductPromotion } from '../modules/products/entities/product-promotion.entity';
+import { CallRecording } from '../modules/voice/entities/call-recording.entity';
+
 // ── Load .env ───────────────────────────────────────────────────────────────
 // Resolve the monorepo-root .env first, then the local one as a fallback.
 
@@ -152,6 +161,14 @@ export const AppDataSource = new DataSource({
     WidgetConfig,
     // common
     AuditLog,
+    // added
+    WhatsAppTemplate,
+    ExchangeRate,
+    EmailConsent,
+    EmailSequenceEnrollment,
+    UsageRecord,
+    ProductPromotion,
+    CallRecording,
   ],
 
   migrations: [resolve(__dirname, '../database/migrations/**/*.{ts,js}')],
