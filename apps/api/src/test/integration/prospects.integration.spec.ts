@@ -11,14 +11,12 @@
  *  - TENANT ISOLATION                — tenant B cannot read tenant A's prospects
  */
 import { INestApplication } from '@nestjs/common';
-import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { createTestApp } from '../helpers/create-test-app';
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────
 
 async function registerAndLogin(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   server: any,
   overrides: { companyName: string; email: string },
 ): Promise<{ accessToken: string; tenantId: string; userId: string }> {
@@ -40,8 +38,7 @@ async function registerAndLogin(
 
 describe('Prospects Integration', () => {
   let app: INestApplication;
-  let module: TestingModule;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   let server: any;
 
   // Tenant A credentials
@@ -56,7 +53,7 @@ describe('Prospects Integration', () => {
   let prospectId2: string;
 
   beforeAll(async () => {
-    ({ app, module } = await createTestApp());
+    ({ app } = await createTestApp());
     server = app.getHttpServer();
 
     // Register two tenants

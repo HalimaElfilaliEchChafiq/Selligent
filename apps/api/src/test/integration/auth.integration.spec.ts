@@ -15,14 +15,11 @@
  *  - Security                       — 401 without token, 403 on wrong token
  */
 import { INestApplication } from '@nestjs/common';
-import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
-import { Express } from 'express';
 import { createTestApp } from '../helpers/create-test-app';
 
 describe('Auth Integration', () => {
   let app: INestApplication;
-  let module: TestingModule;
 
   // Shared state across tests in this suite
   let accessToken: string;
@@ -46,7 +43,7 @@ describe('Auth Integration', () => {
   };
 
   beforeAll(async () => {
-    ({ app, module } = await createTestApp());
+    ({ app } = await createTestApp());
   });
 
   afterAll(async () => {

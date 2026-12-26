@@ -68,6 +68,14 @@ export async function createTestApp(): Promise<{
   app: INestApplication;
   module: TestingModule;
 }> {
+  // The schema below is dropped on startup: never let that reach a real database
+  const databaseName = process.env.DATABASE_NAME ?? 'selligent_test';
+  if (!databaseName.endsWith('_test')) {
+    throw new Error(
+      `Integration tests drop the schema and refuse to run on "${databaseName}"`,
+    );
+  }
+
   const module: TestingModule = await Test.createTestingModule({
     imports: [
       // ── Continuation-Local Storage ─────────────────────────────────────────
@@ -97,7 +105,7 @@ export async function createTestApp(): Promise<{
           port: Number(process.env.DATABASE_PORT ?? 5432),
           username: process.env.DATABASE_USER ?? 'selligent',
           password: process.env.DATABASE_PASSWORD ?? 'selligent_dev_password',
-          database: process.env.DATABASE_NAME ?? 'selligent_test',
+          database: databaseName,
           // Point TypeORM at all entities via glob — avoids manual list
           entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
           synchronize: true, // Recreate schema from entities on each run
