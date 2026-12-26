@@ -82,7 +82,7 @@ export class AdminSupportService {
 
     try {
       const [items, countRows] = await Promise.all([
-        this.dataSource.query(
+        this.dataSource.query<unknown[]>(
           `SELECT id, status, channel, created_at, updated_at, metadata
            FROM conversations
            WHERE tenant_id = $1
@@ -118,17 +118,19 @@ export class AdminSupportService {
     const [plan, subscription, usageSummary] = await Promise.all([
       tenant.planId
         ? this.dataSource
-            .query(`SELECT * FROM plans WHERE id = $1`, [tenant.planId])
+            .query<unknown[]>(`SELECT * FROM plans WHERE id = $1`, [
+              tenant.planId,
+            ])
             .then((r) => r[0] ?? null)
         : Promise.resolve(null),
       this.dataSource
-        .query(
+        .query<unknown[]>(
           `SELECT * FROM subscriptions WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 1`,
           [tenantId],
         )
         .then((r) => r[0] ?? null),
       this.dataSource
-        .query(
+        .query<unknown[]>(
           `SELECT date, conversations, ai_tokens, storage_bytes, users, emails_sent
            FROM usage_records WHERE tenant_id = $1
            ORDER BY date DESC LIMIT 30`,

@@ -72,7 +72,7 @@ export class WebhookEndpointService {
       where: { tenantId },
       order: { createdAt: 'DESC' },
     });
-    return endpoints.map(this.toResponseDto);
+    return endpoints.map((endpoint) => this.toResponseDto(endpoint));
   }
 
   // ─── Get one ──────────────────────────────────────────────────────────────

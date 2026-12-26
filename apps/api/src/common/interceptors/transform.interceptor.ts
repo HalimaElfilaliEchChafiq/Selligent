@@ -35,7 +35,7 @@ export function stripSensitiveFields(
     return out;
   }
 
-  const proto = Object.getPrototypeOf(value);
+  const proto = Object.getPrototypeOf(value) as object | null;
   const isPlainOrEntity =
     proto === Object.prototype ||
     proto === null ||
@@ -76,10 +76,12 @@ export class TransformInterceptor<T> implements NestInterceptor<
     context: ExecutionContext,
     next: CallHandler,
   ): Observable<ApiResponse<T>> {
-    const request = context.switchToHttp().getRequest();
+    const request = context
+      .switchToHttp()
+      .getRequest<{ correlationId?: string }>();
 
     return next.handle().pipe(
-      map((data) => {
+      map((data: unknown) => {
         // Files (PDF, CSV, exports) must reach the client untouched
         if (data instanceof StreamableFile || Buffer.isBuffer(data)) {
           return data as unknown as ApiResponse<T>;

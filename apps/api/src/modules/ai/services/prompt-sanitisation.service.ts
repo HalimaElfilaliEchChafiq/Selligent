@@ -53,6 +53,7 @@ export class PromptSanitisationService {
     // 2. Remove null bytes and other control characters
     let sanitised = input
       .replace(/\0/g, '')
+      // eslint-disable-next-line no-control-regex -- control characters are the target
       .replace(/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 
     // 3. Normalise Unicode to prevent look-alike character tricks

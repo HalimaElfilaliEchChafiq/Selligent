@@ -72,7 +72,7 @@ export class EmailChannelHandler implements ChannelHandler {
 
   async parseInbound(
     rawPayload: Record<string, unknown>,
-    headers: Record<string, string>,
+    _headers: Record<string, string>,
   ): Promise<InboundMessage | null> {
     const provider = this.configService.get<string>('EMAIL_PROVIDER', 'smtp');
 
@@ -105,7 +105,7 @@ export class EmailChannelHandler implements ChannelHandler {
           string,
           { name: string; type: string; size: number }
         >;
-        for (const [key, meta] of Object.entries(info)) {
+        for (const meta of Object.values(info)) {
           attachments.push({
             filename: meta.name,
             contentType: meta.type,
@@ -231,7 +231,9 @@ export class EmailChannelHandler implements ChannelHandler {
       }));
     }
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = (await transporter.sendMail(mailOptions)) as {
+      messageId?: string;
+    };
     this.logger.debug(`Email sent: ${info.messageId} → ${message.to}`);
   }
 

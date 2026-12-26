@@ -338,7 +338,7 @@ describe('ProspectsService', () => {
 
   describe('addNote()', () => {
     it('creates and saves a note linked to the prospect', async () => {
-      const result = await service.addNote(
+      await service.addNote(
         'prospect-uuid-1',
         'tenant-uuid-1',
         { content: 'Test note content' },

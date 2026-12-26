@@ -13,7 +13,7 @@ import {
 @Injectable()
 export class TenantGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<{ tenantId?: string }>();
 
     if (!request.tenantId) {
       throw new ForbiddenException('No tenant context found on request');

@@ -261,7 +261,7 @@ export class OpenAiProvider implements AiProvider {
   // ─── AiProvider: generateEmbedding ──────────────────────────────────────
 
   async generateEmbedding(text: string): Promise<number[]> {
-    if (!this.client) return new Array(1536).fill(0);
+    if (!this.client) return new Array<number>(1536).fill(0);
 
     const response = await this.client.embeddings.create({
       model: this.embeddingModel,

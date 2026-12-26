@@ -22,10 +22,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
-import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bull';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import Redis from 'ioredis';
+import PDFDocument from 'pdfkit';
 import { AnalyticsEvent, AnalyticsEventType } from './entities/event.entity';
 import {
   MetricSnapshot,
@@ -37,7 +36,6 @@ import {
   ExportFormat,
 } from './dto/dashboard-query.dto';
 import { AnalyticsGateway } from './analytics.gateway';
-import { QUEUES } from '../../jobs/jobs.module';
 
 // ─── Result types ──────────────────────────────────────────────────────────────
 
@@ -565,7 +563,10 @@ export class AnalyticsService implements OnModuleInit {
 
     try {
       const cached = await this.redis.get(cacheKey);
-      if (cached) return JSON.parse(cached);
+      if (cached)
+        return JSON.parse(cached) as Awaited<
+          ReturnType<AnalyticsService['getGlobalDashboard']>
+        >;
     } catch {
       /* skip */
     }
@@ -743,8 +744,6 @@ export class AnalyticsService implements OnModuleInit {
   private async exportPdf(
     dashboard: DashboardMetrics,
   ): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
-    const PDFDocument = require('pdfkit') as typeof import('pdfkit');
-
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', margin: 50 });
       const chunks: Buffer[] = [];
@@ -887,8 +886,8 @@ export class AnalyticsService implements OnModuleInit {
     tenantId: string,
     metricName: string,
     granularity: MetricSnapshotGranularity,
-    from: Date,
-    to: Date,
+    _from: Date,
+    _to: Date,
   ): Promise<MetricSnapshot[]> {
     return this.snapshotRepository.find({
       where: { tenantId, metricName, granularity },

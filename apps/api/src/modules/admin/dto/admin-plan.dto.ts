@@ -9,12 +9,7 @@ import {
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  PlanTier,
-  PlanBillingInterval,
-  PlanLimits,
-  PlanFeatures,
-} from '../entities/plan.entity';
+import { PlanTier, PlanLimits, PlanFeatures } from '../entities/plan.entity';
 
 export class CreatePlanDto {
   @ApiProperty({ example: 'Professional' })

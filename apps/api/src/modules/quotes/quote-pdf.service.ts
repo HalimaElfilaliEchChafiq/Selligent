@@ -11,7 +11,7 @@
  * Returns a Buffer so the caller can attach it to an email or stream it.
  */
 import { Injectable, Logger } from '@nestjs/common';
-import PDFDocument = require('pdfkit');
+import PDFDocument from 'pdfkit';
 import { Quote } from './entities/quote.entity';
 import { QuoteLineItem } from './entities/quote-line-item.entity';
 
@@ -132,7 +132,7 @@ export class QuotePdfService {
         doc.end();
       } catch (err) {
         this.logger.error('PDF generation failed', err);
-        reject(err);
+        reject(err instanceof Error ? err : new Error(String(err)));
       }
     });
   }
@@ -247,13 +247,7 @@ export class QuotePdfService {
 
       let x = TABLE_LEFT + 4;
 
-      // Description (may wrap — measure height)
-      const descHeight = Math.max(
-        22,
-        doc.heightOfString(item.description, {
-          width: COL_WIDTHS.description - 8,
-        }),
-      );
+      // Description
       doc.text(item.description, x, y + 5, {
         width: COL_WIDTHS.description - 8,
         ellipsis: true,

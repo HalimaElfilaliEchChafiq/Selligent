@@ -22,7 +22,7 @@ import { DataSource, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import * as nodemailer from 'nodemailer';
-import { Quote, QuoteStatus, QuoteMetadata } from './entities/quote.entity';
+import { Quote, QuoteStatus } from './entities/quote.entity';
 import { QuoteLineItem } from './entities/quote-line-item.entity';
 import { CreateQuoteDto, CreateLineItemDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
@@ -338,8 +338,10 @@ export class QuotesService {
     return {
       company: tenant?.name ?? null,
       brandColor:
-        ((tenant?.settings as Record<string, any> | undefined)?.branding
-          ?.secondaryColor as string | undefined) ?? null,
+        (
+          tenant?.settings as
+            { branding?: { secondaryColor?: string } } | undefined
+        )?.branding?.secondaryColor ?? null,
       quoteNumber: quote.quoteNumber,
       title: quote.title,
       status: quote.status,

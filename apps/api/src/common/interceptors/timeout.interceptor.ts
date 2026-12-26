@@ -22,7 +22,7 @@ export class TimeoutInterceptor implements NestInterceptor {
   ): Observable<unknown> {
     return next.handle().pipe(
       timeout(REQUEST_TIMEOUT_MS),
-      catchError((err) => {
+      catchError((err: unknown) => {
         if (err instanceof TimeoutError) {
           return throwError(
             () =>

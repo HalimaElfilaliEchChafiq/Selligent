@@ -98,7 +98,7 @@ export class CsvService {
   async importCsv(
     tenantId: string,
     fileBuffer: Buffer,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
     _userId: string,
   ): Promise<CsvImportResult> {
     const rows = await this.parseCsv(fileBuffer);

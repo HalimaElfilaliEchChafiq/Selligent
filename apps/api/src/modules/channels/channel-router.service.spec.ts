@@ -10,6 +10,7 @@ import {
   CHANNEL_MESSAGE_RECEIVED,
 } from './channel-router.service';
 import { EmailChannelHandler } from './email/email-channel.handler';
+import { WhatsAppChannelHandler } from './whatsapp/whatsapp-channel.handler';
 import { ChannelType } from './interfaces/channel-handler.interface';
 import {
   Conversation,
@@ -105,6 +106,10 @@ describe('ChannelRouterService', () => {
         },
         { provide: EventEmitter2, useValue: eventEmitter },
         { provide: EmailChannelHandler, useValue: emailHandler },
+        {
+          provide: WhatsAppChannelHandler,
+          useValue: { channelType: ChannelType.WHATSAPP },
+        },
       ],
     }).compile();
 

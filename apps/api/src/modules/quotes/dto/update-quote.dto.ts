@@ -1,12 +1,10 @@
 import {
   IsArray,
-  IsBoolean,
   IsDateString,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
-  IsUUID,
   MaxLength,
   Min,
   ValidateNested,

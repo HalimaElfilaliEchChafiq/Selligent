@@ -39,7 +39,6 @@ import {
 import { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { ChannelRouterService } from './channel-router.service';
 import { ChannelType } from './interfaces/channel-handler.interface';
 import { SendMessageDto } from './dto/send-message.dto';

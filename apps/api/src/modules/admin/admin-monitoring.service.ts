@@ -71,7 +71,6 @@ export class AdminMonitoringService {
       this.checkQueues(),
     ]);
 
-    const allUp = dbResult.status === 'up' && redisResult.status === 'up';
     const anyDown = dbResult.status === 'down' || redisResult.status === 'down';
 
     const status: 'healthy' | 'degraded' | 'unhealthy' = anyDown

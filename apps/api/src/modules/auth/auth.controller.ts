@@ -90,7 +90,7 @@ export class AuthController {
   ): Promise<{ accessToken: string; expiresIn: number; user: UserProfile }> {
     const { tokens, user } = await this.authService.register(dto, req);
 
-    this.setRefreshCookie(res, tokens.refreshToken, req);
+    this.setRefreshCookie(res, tokens.refreshToken);
 
     return {
       accessToken: tokens.accessToken,
@@ -129,7 +129,7 @@ export class AuthController {
   ): Promise<{ accessToken: string; expiresIn: number; user: UserProfile }> {
     const { tokens, user } = await this.authService.login(dto, req);
 
-    this.setRefreshCookie(res, tokens.refreshToken, req);
+    this.setRefreshCookie(res, tokens.refreshToken);
 
     return {
       accessToken: tokens.accessToken,
@@ -176,7 +176,7 @@ export class AuthController {
       req,
     );
 
-    this.setRefreshCookie(res, newTokens.refreshToken, req);
+    this.setRefreshCookie(res, newTokens.refreshToken);
 
     return {
       accessToken: newTokens.accessToken,
@@ -259,11 +259,7 @@ export class AuthController {
    * Set the refresh token as an httpOnly, SameSite=Strict cookie.
    * Uses `secure: true` in production to enforce HTTPS-only transmission.
    */
-  private setRefreshCookie(
-    res: Response,
-    refreshToken: string,
-    req: Request,
-  ): void {
+  private setRefreshCookie(res: Response, refreshToken: string): void {
     const isProduction = process.env.NODE_ENV === 'production';
 
     res.cookie(REFRESH_COOKIE, refreshToken, {

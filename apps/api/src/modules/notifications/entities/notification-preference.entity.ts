@@ -1,7 +1,7 @@
 import { Entity, Column, Index, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { User } from '../../users/entities/user.entity';
-import { NotificationChannel, NotificationType } from './notification.entity';
+import { NotificationType } from './notification.entity';
 
 export interface NotificationChannelPreference {
   enabled?: boolean;

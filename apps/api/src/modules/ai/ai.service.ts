@@ -442,7 +442,7 @@ export class AiService {
   /**
    * Get the current BANT qualification score for a conversation.
    */
-  async getQualificationScore(conversationId: string, tenantId: string) {
+  async getQualificationScore(conversationId: string, _tenantId: string) {
     const history = await this.memory.loadHistory(conversationId);
     return this.scoring.score(history);
   }

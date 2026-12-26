@@ -15,7 +15,6 @@ import { Repository } from 'typeorm';
 
 import {
   Conversation,
-  ConversationChannel,
   ConversationStatus,
 } from './entities/conversation.entity';
 import { Message, MessageRole } from './entities/message.entity';
@@ -41,7 +40,7 @@ export class ConversationsService {
   async create(
     tenantId: string,
     dto: CreateConversationDto,
-    createdById: string,
+    _createdById: string,
   ): Promise<Conversation> {
     const conversation = this.conversationRepo.create({
       tenantId,

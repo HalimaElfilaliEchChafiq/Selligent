@@ -114,7 +114,7 @@ export class StorageService {
     // Sanitise the filename — strip path separators and non-printable chars
     const safeFilename = originalFilename
       .replace(/[/\\]/g, '_')
-      .replace(/[^\w.\-]/g, '_');
+      .replace(/[^\w.-]/g, '_');
     return `${tenantId}/${module}/${uuid}/${safeFilename}`;
   }
 

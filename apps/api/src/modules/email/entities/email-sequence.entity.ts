@@ -1,13 +1,5 @@
-import {
-  Entity,
-  Column,
-  Index,
-  ManyToOne,
-  JoinColumn,
-  OneToMany,
-} from 'typeorm';
+import { Entity, Column, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
-import { EmailTemplate } from './email-template.entity';
 
 export enum EmailSequenceStatus {
   DRAFT = 'draft',

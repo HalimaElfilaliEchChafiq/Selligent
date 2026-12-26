@@ -16,7 +16,7 @@
  * Exports:
  *  - NotificationsService: so other modules can create notifications programmatically
  */
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
 import { JwtModule } from '@nestjs/jwt';

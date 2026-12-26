@@ -45,18 +45,18 @@ export class FacebookChannelHandler implements ChannelHandler {
   readonly channelType = ChannelType.FACEBOOK;
 
   async parseInbound(
-    rawPayload: Record<string, unknown>,
+    _rawPayload: Record<string, unknown>,
   ): Promise<InboundMessage | null> {
     // TODO: Parse Messenger webhook — entry[].messaging[].message.text
     notImplemented('Facebook Messenger');
   }
 
-  async sendOutbound(message: OutboundMessage): Promise<void> {
+  async sendOutbound(_message: OutboundMessage): Promise<void> {
     // TODO: POST to https://graph.facebook.com/v17.0/me/messages
     notImplemented('Facebook Messenger');
   }
 
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string>): boolean {
+  verifyWebhook(_rawBody: Buffer, _headers: Record<string, string>): boolean {
     // TODO: Verify X-Hub-Signature-256 with FACEBOOK_APP_SECRET
     notImplemented('Facebook Messenger');
   }
@@ -81,18 +81,18 @@ export class TelegramChannelHandler implements ChannelHandler {
   readonly channelType = ChannelType.TELEGRAM;
 
   async parseInbound(
-    rawPayload: Record<string, unknown>,
+    _rawPayload: Record<string, unknown>,
   ): Promise<InboundMessage | null> {
     // TODO: Parse Telegram Update — update.message.text, update.message.from
     notImplemented('Telegram');
   }
 
-  async sendOutbound(message: OutboundMessage): Promise<void> {
+  async sendOutbound(_message: OutboundMessage): Promise<void> {
     // TODO: POST to https://api.telegram.org/bot{token}/sendMessage
     notImplemented('Telegram');
   }
 
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string>): boolean {
+  verifyWebhook(_rawBody: Buffer, _headers: Record<string, string>): boolean {
     // TODO: Verify X-Telegram-Bot-Api-Secret-Token header
     notImplemented('Telegram');
   }
@@ -117,18 +117,18 @@ export class SmsChannelHandler implements ChannelHandler {
   readonly channelType = ChannelType.SMS;
 
   async parseInbound(
-    rawPayload: Record<string, unknown>,
+    _rawPayload: Record<string, unknown>,
   ): Promise<InboundMessage | null> {
     // TODO: Parse Twilio form-encoded webhook — From, Body, MessageSid
     notImplemented('SMS');
   }
 
-  async sendOutbound(message: OutboundMessage): Promise<void> {
+  async sendOutbound(_message: OutboundMessage): Promise<void> {
     // TODO: client.messages.create({ to: message.to, from: TWILIO_PHONE_NUMBER, body: message.body })
     notImplemented('SMS');
   }
 
-  verifyWebhook(rawBody: Buffer, headers: Record<string, string>): boolean {
+  verifyWebhook(_rawBody: Buffer, _headers: Record<string, string>): boolean {
     // TODO: Verify X-Twilio-Signature
     notImplemented('SMS');
   }

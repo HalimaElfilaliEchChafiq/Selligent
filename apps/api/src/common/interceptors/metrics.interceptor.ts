@@ -48,7 +48,8 @@ export class MetricsInterceptor implements NestInterceptor {
     const durationMs = Date.now() - startMs;
     const status = String(res.statusCode);
     // Prefer the NestJS route pattern; fall back to normalised path
-    const route = this.metrics.normaliseRoute(req.route?.path ?? req.path);
+    const matched = req.route as { path?: string } | undefined;
+    const route = this.metrics.normaliseRoute(matched?.path ?? req.path);
 
     this.metrics.httpRequestsTotal.inc({ method, route, status });
     this.metrics.httpRequestDurationMs.observe(

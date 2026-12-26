@@ -1,19 +1,14 @@
 import {
   IsDateString,
   IsEnum,
-  IsInt,
-  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
-  Max,
   MaxLength,
-  Min,
   MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 import { AppointmentType } from '../entities/appointment.entity';
 
 export class CreateAppointmentDto {

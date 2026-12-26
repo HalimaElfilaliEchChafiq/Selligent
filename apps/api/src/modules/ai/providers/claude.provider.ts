@@ -115,7 +115,7 @@ export class ClaudeProvider implements AiProvider {
     }));
 
     try {
-      const stream = await this.client.messages.stream({
+      const stream = this.client.messages.stream({
         model: params.model || 'claude-haiku-4-5',
         system: params.systemPrompt,
         messages,
@@ -134,13 +134,18 @@ export class ClaudeProvider implements AiProvider {
 
         if (
           event.type === 'content_block_stop' &&
-          (event as any).content_block?.type === 'tool_use'
+          (event as { content_block?: { type?: string } }).content_block
+            ?.type === 'tool_use'
         ) {
-          const block = (event as any).content_block as {
-            id: string;
-            name: string;
-            input: Record<string, unknown>;
-          };
+          const block = (
+            event as unknown as {
+              content_block: {
+                id: string;
+                name: string;
+                input: Record<string, unknown>;
+              };
+            }
+          ).content_block;
           const toolCall: ToolCall = {
             id: block.id,
             name: block.name,
@@ -222,7 +227,7 @@ export class ClaudeProvider implements AiProvider {
     this.logger.warn(
       'Claude does not support embeddings — returning zero vector',
     );
-    return new Array(1536).fill(0);
+    return new Array<number>(1536).fill(0);
   }
 
   // ─── AiProvider: countTokens ─────────────────────────────────────────────

@@ -11,7 +11,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bull';
-import { IsNull, Not, Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Queue } from 'bull';
 
 import {
@@ -180,7 +180,7 @@ export class NotificationsService {
     options?: SendNotificationOptions,
   ): Promise<void> {
     const users = await this.userRepo.find({
-      where: { tenantId, role: role as any },
+      where: { tenantId, role: role as User['role'] },
     });
 
     for (const user of users) {

@@ -14,11 +14,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, MoreThan } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { ClsService } from 'nestjs-cls';
 
 import { Tenant, TenantStatus } from './entities/tenant.entity';
-import type { TenantSettings } from './entities/tenant-settings.interface';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { UpdateTenantSettingsDto } from './dto/update-tenant-settings.dto';
 

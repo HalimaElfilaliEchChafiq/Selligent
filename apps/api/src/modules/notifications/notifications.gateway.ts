@@ -24,11 +24,9 @@ import { JwtService } from '@nestjs/jwt';
 
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { NotificationsService } from './notifications.service';
+import type { WsClient, WsServer } from '../../common/types/ws.types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type WsClient = any;
-type WsServer = any;
 
 interface SocketUser {
   id: string;
@@ -62,7 +60,9 @@ export class NotificationsGateway
 
   // ─── Connection lifecycle ────────────────────────────────────────────────
 
-  async handleConnection(client: WsClient): Promise<void> {
+  async handleConnection(
+    client: WsClient<{ user: SocketUser }>,
+  ): Promise<void> {
     try {
       // Extract token from Socket.IO handshake auth or query
       const token =
@@ -100,7 +100,7 @@ export class NotificationsGateway
       await client.join(userRoom);
 
       this.logger.log(
-        `WS /notifications connected: user ${payload.sub} (tenant ${payload.tenantId}) — socket ${client.id as string}`,
+        `WS /notifications connected: user ${payload.sub} (tenant ${payload.tenantId}) — socket ${client.id}`,
       );
 
       // Send current unread count on connect
@@ -121,11 +121,10 @@ export class NotificationsGateway
     }
   }
 
-  handleDisconnect(client: WsClient): void {
-    const userId =
-      (client.data?.user as SocketUser | undefined)?.id ?? 'unknown';
+  handleDisconnect(client: WsClient<{ user: SocketUser }>): void {
+    const userId = client.data?.user?.id ?? 'unknown';
     this.logger.log(
-      `WS /notifications disconnected: user ${userId} — socket ${client.id as string}`,
+      `WS /notifications disconnected: user ${userId} — socket ${client.id}`,
     );
   }
 

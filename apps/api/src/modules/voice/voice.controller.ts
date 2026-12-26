@@ -199,7 +199,7 @@ export class VoiceController {
     description:
       'Called by Twilio when a call connects. Returns TwiML with greeting and media stream.',
   })
-  async handleCallFlow(@Body() body: Record<string, unknown>) {
+  async handleCallFlow(@Body() _body: Record<string, unknown>) {
     const twiml = this.telephony.generateCallInstructions({
       greeting:
         'Hello! You are speaking with the Selligent AI sales assistant. How can I help you today?',

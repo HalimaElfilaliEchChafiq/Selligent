@@ -18,11 +18,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan } from 'typeorm';
+import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { Prospect } from '../prospects/entities/prospect.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { TenantSettings } from '../tenants/entities/tenant-settings.interface';
+
+/** Consent columns that older prospect rows may not carry. */
+type ConsentFields = Partial<
+  Pick<ProspectExport, 'consentGivenAt' | 'consentMethod' | 'consentScope'>
+>;
 
 /** Default retention period in days if tenant has not configured one */
 const DEFAULT_RETENTION_DAYS = 365 * 2; // 2 years
@@ -80,9 +85,9 @@ export class GdprService {
       city: p.city,
       source: p.source,
       status: p.status,
-      consentGivenAt: (p as any).consentGivenAt ?? null,
-      consentMethod: (p as any).consentMethod ?? null,
-      consentScope: (p as any).consentScope ?? null,
+      consentGivenAt: (p as ConsentFields).consentGivenAt ?? null,
+      consentMethod: (p as ConsentFields).consentMethod ?? null,
+      consentScope: (p as ConsentFields).consentScope ?? null,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
     }));

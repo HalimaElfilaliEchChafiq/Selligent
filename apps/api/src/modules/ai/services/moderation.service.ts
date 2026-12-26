@@ -48,6 +48,7 @@ const INJECTION_PATTERNS: RegExp[] = [
 
 /** Chars/sequences to strip during sanitization */
 const NULL_BYTE_RE = /\0/g;
+// eslint-disable-next-line no-control-regex -- control characters are the target
 const CONTROL_CHARS_RE = /[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
 @Injectable()

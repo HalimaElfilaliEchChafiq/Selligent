@@ -15,7 +15,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Put,
   Query,
   Request,
   UseGuards,

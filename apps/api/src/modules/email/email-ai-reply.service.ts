@@ -11,7 +11,7 @@ import { Repository } from 'typeorm';
 import { Queue } from 'bull';
 
 import { Prospect } from '../prospects/entities/prospect.entity';
-import { EmailEvent, EmailEventType } from './entities/email-event.entity';
+import { EmailEvent } from './entities/email-event.entity';
 import { ModelRouterService } from '../ai/services/model-router.service';
 import { TaskType } from '../ai/providers/ai-provider.interface';
 import { QUEUES } from '../../jobs/jobs.module';

@@ -70,7 +70,7 @@ export class EmbeddingService {
   async embedText(text: string): Promise<EmbeddingResult> {
     if (!this.hasApiKey || !this.client) {
       return {
-        embedding: new Array(EMBEDDING_DIMENSIONS).fill(0),
+        embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(0),
         model: EMBEDDING_MODEL,
       };
     }
@@ -96,7 +96,7 @@ export class EmbeddingService {
     // Batches always hold content to be searched (chunks, products)
     if (!this.hasApiKey || !this.client) {
       return texts.map(() => ({
-        embedding: new Array(EMBEDDING_DIMENSIONS).fill(0),
+        embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(0),
         model: EMBEDDING_MODEL,
       }));
     }

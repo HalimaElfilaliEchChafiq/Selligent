@@ -2,8 +2,6 @@ import {
   Entity,
   Column,
   Index,
-  ManyToOne,
-  JoinColumn,
   PrimaryGeneratedColumn,
   CreateDateColumn,
 } from 'typeorm';

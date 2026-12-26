@@ -48,15 +48,12 @@ import { ConversationsService } from './conversations.service';
 import { AiService } from '../ai/ai.service';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { Message, MessageRole } from './entities/message.entity';
+import type { WsClient, WsServer } from '../../common/types/ws.types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 // NestJS WebSocket socket type. Using `any` avoids the socket.io direct import
 // which requires a separate tsconfig resolution step. The runtime type is the
 // standard socket.io Socket object — all methods (join, leave, emit, to) work.
-
-type WsClient = any;
-
-type WsServer = any;
 
 interface SocketUser {
   id: string;
@@ -111,7 +108,9 @@ export class ConversationsGateway
 
   // ─── Connection lifecycle ────────────────────────────────────────────────
 
-  async handleConnection(client: WsClient): Promise<void> {
+  async handleConnection(
+    client: WsClient<{ user: SocketUser }>,
+  ): Promise<void> {
     try {
       // Extract token from Socket.IO handshake auth or query
       const token =
@@ -145,7 +144,7 @@ export class ConversationsGateway
       };
 
       this.logger.log(
-        `WS connected: user ${payload.sub} (tenant ${payload.tenantId}) — socket ${client.id as string}`,
+        `WS connected: user ${payload.sub} (tenant ${payload.tenantId}) — socket ${client.id}`,
       );
     } catch (err: unknown) {
       this.logger.warn(
@@ -159,23 +158,20 @@ export class ConversationsGateway
     }
   }
 
-  handleDisconnect(client: WsClient): void {
-    const userId =
-      (client.data?.user as SocketUser | undefined)?.id ?? 'unknown';
-    this.logger.log(
-      `WS disconnected: user ${userId} — socket ${client.id as string}`,
-    );
+  handleDisconnect(client: WsClient<{ user: SocketUser }>): void {
+    const userId = client.data?.user?.id ?? 'unknown';
+    this.logger.log(`WS disconnected: user ${userId} — socket ${client.id}`);
   }
 
   // ─── joinConversation ────────────────────────────────────────────────────
 
   @SubscribeMessage('joinConversation')
   async handleJoinConversation(
-    @ConnectedSocket() client: WsClient,
+    @ConnectedSocket() client: WsClient<{ user: SocketUser }>,
     @MessageBody() data: { conversationId: string },
   ): Promise<void> {
     const { conversationId } = data;
-    const user = client.data?.user as SocketUser | undefined;
+    const user = client.data?.user;
 
     if (!user) {
       client.emit('error', {
@@ -218,11 +214,11 @@ export class ConversationsGateway
 
   @SubscribeMessage('sendMessage')
   async handleSendMessage(
-    @ConnectedSocket() client: WsClient,
+    @ConnectedSocket() client: WsClient<{ user: SocketUser }>,
     @MessageBody() data: { conversationId: string; content: string },
   ): Promise<void> {
     const { conversationId, content } = data;
-    const user = client.data?.user as SocketUser | undefined;
+    const user = client.data?.user;
 
     if (!user) {
       client.emit('error', {
@@ -369,11 +365,11 @@ export class ConversationsGateway
 
   @SubscribeMessage('typing')
   handleTyping(
-    @ConnectedSocket() client: WsClient,
+    @ConnectedSocket() client: WsClient<{ user: SocketUser }>,
     @MessageBody() data: { conversationId: string },
   ): void {
     const { conversationId } = data;
-    const user = client.data?.user as SocketUser | undefined;
+    const user = client.data?.user;
 
     if (!user) return;
 
@@ -388,11 +384,11 @@ export class ConversationsGateway
 
   @SubscribeMessage('leaveConversation')
   async handleLeaveConversation(
-    @ConnectedSocket() client: WsClient,
+    @ConnectedSocket() client: WsClient<{ user: SocketUser }>,
     @MessageBody() data: { conversationId: string },
   ): Promise<void> {
     const { conversationId } = data;
-    const user = client.data?.user as SocketUser | undefined;
+    const user = client.data?.user;
 
     await client.leave(conversationId);
     this.logger.log(

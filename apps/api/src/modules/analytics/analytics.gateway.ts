@@ -24,9 +24,13 @@ import {
 } from '@nestjs/websockets';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import type { WsClient, WsServer } from '../../common/types/ws.types';
 
-type WsServer = any;
-type WsClient = any;
+interface AnalyticsSocketData {
+  userId: string;
+  tenantId: string;
+  role: string;
+}
 
 interface JwtPayload {
   sub: string;
@@ -51,7 +55,7 @@ export class AnalyticsGateway
 
   // ─── Connection lifecycle ─────────────────────────────────────────────────
 
-  async handleConnection(client: WsClient): Promise<void> {
+  async handleConnection(client: WsClient<AnalyticsSocketData>): Promise<void> {
     try {
       const token =
         (client.handshake?.auth?.token as string | undefined) ??
@@ -88,15 +92,15 @@ export class AnalyticsGateway
     }
   }
 
-  handleDisconnect(client: WsClient): void {
-    this.logger.debug(`Analytics WS disconnected: ${client.id as string}`);
+  handleDisconnect(client: WsClient<AnalyticsSocketData>): void {
+    this.logger.debug(`Analytics WS disconnected: ${client.id}`);
   }
 
   // ─── Client events ────────────────────────────────────────────────────────
 
   @SubscribeMessage('subscribeTenant')
   async handleSubscribeTenant(
-    @ConnectedSocket() client: WsClient,
+    @ConnectedSocket() client: WsClient<AnalyticsSocketData>,
     @MessageBody() data: { tenantId: string },
   ): Promise<void> {
     // Only allow saas_admin to subscribe to other tenants

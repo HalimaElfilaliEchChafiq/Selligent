@@ -33,7 +33,6 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
-  Redirect,
   Res,
   UseGuards,
   BadRequestException,
@@ -43,7 +42,6 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
-  ApiQuery,
 } from '@nestjs/swagger';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';

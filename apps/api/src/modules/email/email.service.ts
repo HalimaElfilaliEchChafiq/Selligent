@@ -75,7 +75,7 @@ export class EmailService implements OnModuleInit {
     };
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.deliver({
         from: `"Selligent" <${from}>`,
         to,
         subject: `You've been invited to join ${companyName} on Selligent`,
@@ -91,6 +91,13 @@ export class EmailService implements OnModuleInit {
       // an email delivery failure should not roll back the user creation.
       this.logger.error(`Failed to send invitation email to ${to}`, err);
     }
+  }
+
+  /** nodemailer types the result of sendMail as any; narrow it once here. */
+  private async deliver(
+    mail: nodemailer.SendMailOptions,
+  ): Promise<{ messageId?: string }> {
+    return (await this.transporter.sendMail(mail)) as { messageId?: string };
   }
 
   /**
@@ -126,7 +133,7 @@ export class EmailService implements OnModuleInit {
     `;
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await this.deliver({
         from: `"Selligent" <${from}>`,
         to,
         subject,
@@ -157,7 +164,7 @@ export class EmailService implements OnModuleInit {
     const from =
       this.configService.get<string>('SMTP_FROM') ?? 'noreply@selligent.local';
     const name = (params.fromName ?? 'Selligent').replace(/["<>]/g, '');
-    const info = await this.transporter.sendMail({
+    const info = await this.deliver({
       from: `"${name}" <${from}>`,
       to: params.to,
       subject: params.subject,

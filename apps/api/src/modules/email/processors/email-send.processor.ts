@@ -50,7 +50,8 @@ export class EmailSendProcessor {
       enableTracking = true,
       enableCompliance = true,
     } = job.data;
-    let { html, text } = job.data;
+    const { text } = job.data;
+    let { html } = job.data;
 
     this.logger.debug(
       `Processing send-email — to=${recipientEmail}, subject="${subject}"`,

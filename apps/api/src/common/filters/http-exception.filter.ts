@@ -47,14 +47,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? (exceptionResponse as { error: string }).error
         : (HttpStatus[status] ?? 'Error');
 
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
       this.logger.error(
         `${request.method} ${request.url} ${status}`,
         exception.stack,
       );
     } else {
       this.logger.warn(
-        `${request.method} ${request.url} ${status}: ${message}`,
+        `${request.method} ${request.url} ${status}: ${String(message)}`,
       );
     }
 

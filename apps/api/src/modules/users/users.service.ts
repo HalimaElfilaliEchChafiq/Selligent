@@ -33,7 +33,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 
-import { User, UserRole, UserStatus } from './entities/user.entity';
+import { User, UserStatus } from './entities/user.entity';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { AuditLog } from '../../common/entities/audit-log.entity';

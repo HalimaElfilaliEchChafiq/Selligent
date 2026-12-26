@@ -6,7 +6,6 @@ import {
   IsUUID,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 
 export enum DashboardPeriod {
   TODAY = 'today',

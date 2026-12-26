@@ -28,7 +28,7 @@ jest.mock('bcrypt', () => ({
 import * as bcrypt from 'bcrypt';
 
 import { AuthService } from './auth.service';
-import { User, UserRole, UserStatus } from '../users/entities/user.entity';
+import { User, UserStatus } from '../users/entities/user.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { AuditLog } from '../../common/entities/audit-log.entity';
@@ -36,7 +36,6 @@ import {
   makeUser,
   makeTenant,
   makeRefreshToken,
-  makeAuthTokens,
 } from '../../test/helpers/factories';
 import { makeMockConfigService } from '../../test/helpers/mocks';
 
@@ -50,7 +49,7 @@ function makeUserRepo(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeRefreshTokenRepo(overrides: Record<string, unknown> = {}) {
+function makeRefreshTokenRepo() {
   return {
     findOne: jest.fn(),
     create: jest.fn().mockImplementation((data) => data),

@@ -19,7 +19,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { User, UserStatus } from '../users/entities/user.entity';
+import { User, UserRole, UserStatus } from '../users/entities/user.entity';
 import { AuditLog } from '../../common/entities/audit-log.entity';
 import { ROLE_PERMISSIONS } from '../auth/interfaces/jwt-payload.interface';
 
@@ -81,7 +81,7 @@ export class AdminImpersonationService {
     }
 
     // Prevent admins impersonating other saas_admin users
-    if (target.role === 'saas_admin') {
+    if (target.role === UserRole.SAAS_ADMIN) {
       throw new ForbiddenException('Cannot impersonate another SaaS admin');
     }
 

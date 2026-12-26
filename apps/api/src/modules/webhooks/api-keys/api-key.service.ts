@@ -6,12 +6,7 @@
  *  - Only `SHA-256(rawKey)` is stored in the database.
  *  - `validateKey()` is the single authoritative lookup path.
  */
-import {
-  Injectable,
-  NotFoundException,
-  ForbiddenException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -80,7 +75,7 @@ export class ApiKeyService {
       withDeleted: false,
     });
 
-    return keys.map(this.toListItem);
+    return keys.map((key) => this.toListItem(key));
   }
 
   // ─── Revoke ───────────────────────────────────────────────────────────────

@@ -7,13 +7,10 @@
  *  - Create / update / delete calendar events
  *  - Fetch busy intervals for availability checking
  */
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { google, Auth, calendar_v3 } from 'googleapis';
-import {
-  CalendarConnection,
-  CalendarProvider,
-} from './entities/calendar-connection.entity';
+import { CalendarConnection } from './entities/calendar-connection.entity';
 import { TokenEncryptionUtil } from './token-encryption.util';
 
 export interface CalendarEvent {

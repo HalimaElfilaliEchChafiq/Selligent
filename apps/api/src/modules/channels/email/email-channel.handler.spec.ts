@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { createHmac } from 'crypto';
 import * as nodemailer from 'nodemailer';
 
 import { EmailChannelHandler } from './email-channel.handler';
@@ -183,9 +184,7 @@ describe('EmailChannelHandler', () => {
       const timestamp = '1700000000';
 
       // Compute expected HMAC
-      const crypto = require('crypto') as typeof import('crypto');
-      const expected = crypto
-        .createHmac('sha256', secret)
+      const expected = createHmac('sha256', secret)
         .update(timestamp + rawBody.toString())
         .digest('base64');
 

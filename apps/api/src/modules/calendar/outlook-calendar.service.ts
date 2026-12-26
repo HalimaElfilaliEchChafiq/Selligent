@@ -168,8 +168,10 @@ export class OutlookCalendarService {
         : undefined,
     };
 
-    const result = await client.api('/me/events').post(body);
-    return (result as { id?: string }).id ?? null;
+    const result = (await client.api('/me/events').post(body)) as {
+      id?: string;
+    };
+    return result.id ?? null;
   }
 
   async updateEvent(
@@ -205,7 +207,7 @@ export class OutlookCalendarService {
   ): Promise<BusyInterval[]> {
     const client = this.getGraphClient(accessToken);
 
-    const result = await client
+    const result: unknown = await client
       .api('/me/calendarView')
       .query({
         startDateTime: from.toISOString(),
