@@ -107,41 +107,4 @@ export class DataNormalizer {
     if (!localUpdatedAt) return true;
     return externalUpdatedAt.getTime() > localUpdatedAt.getTime();
   }
-
-  /**
-   * Apply tenant field mappings to transform external record fields.
-   * fieldMappings: [{ crmField, selligentField, transformExpression? }]
-   */
-  static applyFieldMappings(
-    externalRecord: Record<string, unknown>,
-    fieldMappings: Array<{
-      crmField: string;
-      selligentField: string;
-      transformExpression?: string | null;
-    }>,
-  ): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-    for (const mapping of fieldMappings) {
-      const rawValue = externalRecord[mapping.crmField];
-
-      let transformed: unknown = rawValue;
-
-      // Safe eval of simple transform expressions (field → value pipeline)
-      if (mapping.transformExpression && rawValue !== undefined) {
-        try {
-          // Only allow simple JS expressions; NO side effects via Function constructor
-          const fn = new Function(
-            'value',
-            `"use strict"; return (${mapping.transformExpression})`,
-          );
-          transformed = fn(rawValue);
-        } catch {
-          transformed = rawValue;
-        }
-      }
-
-      result[mapping.selligentField] = transformed;
-    }
-    return result;
-  }
 }

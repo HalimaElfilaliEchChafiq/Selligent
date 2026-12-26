@@ -23,7 +23,6 @@ import type {
   NormalizedOpportunity,
   NormalizedActivity,
   OAuthTokens,
-  SyncResult,
 } from './crm-connector.interface';
 import { DataNormalizer } from '../normalizer/data-normalizer';
 

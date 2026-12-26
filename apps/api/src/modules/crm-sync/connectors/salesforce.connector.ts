@@ -63,8 +63,6 @@ const SF_TASK_FIELDS = [
   'LastModifiedDate',
 ];
 
-const BULK_THRESHOLD = 200;
-
 @Injectable()
 export class SalesforceConnector implements CrmConnector {
   readonly provider = 'salesforce';
@@ -140,7 +138,7 @@ export class SalesforceConnector implements CrmConnector {
     const result = await conn.query<Record<string, unknown>>(soql);
 
     return (result.records ?? []).map((r) => ({
-      externalId: String(r['Id'] ?? ''),
+      externalId: DataNormalizer.str(r['Id']) ?? '',
       email: DataNormalizer.email(r['Email']),
       firstName: DataNormalizer.str(r['FirstName']) ?? '',
       lastName: DataNormalizer.str(r['LastName']) ?? '',
@@ -277,7 +275,7 @@ export class SalesforceConnector implements CrmConnector {
     const result = await conn.query<Record<string, unknown>>(soql);
 
     return (result.records ?? []).map((r) => ({
-      externalId: String(r['Id'] ?? ''),
+      externalId: DataNormalizer.str(r['Id']) ?? '',
       name: DataNormalizer.str(r['Name']) ?? 'Untitled',
       value: DataNormalizer.num(r['Amount']),
       probability: DataNormalizer.num(r['Probability']),
@@ -342,7 +340,7 @@ export class SalesforceConnector implements CrmConnector {
     const result = await conn.query<Record<string, unknown>>(soql);
 
     return (result.records ?? []).map((r) => {
-      const typeRaw = String(r['Type'] ?? '').toLowerCase();
+      const typeRaw = (DataNormalizer.str(r['Type']) ?? '').toLowerCase();
       let type: NormalizedActivity['type'] = 'note';
       if (typeRaw.includes('call')) type = 'call';
       else if (typeRaw.includes('email')) type = 'email';
@@ -350,7 +348,7 @@ export class SalesforceConnector implements CrmConnector {
       else if (typeRaw.includes('task')) type = 'task';
 
       return {
-        externalId: String(r['Id'] ?? ''),
+        externalId: DataNormalizer.str(r['Id']) ?? '',
         type,
         subject: DataNormalizer.str(r['Subject']) ?? 'Activity',
         body: DataNormalizer.str(r['Description']),

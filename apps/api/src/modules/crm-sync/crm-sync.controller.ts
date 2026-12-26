@@ -52,7 +52,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { CrmSyncService, SyncJobPayload } from './crm-sync.service';
+import { CrmSyncService } from './crm-sync.service';
 import { CrmProvider } from './entities/crm-connection.entity';
 import { FieldMappingDirection } from './entities/field-mapping.entity';
 import { SyncEntityType, SyncDirection } from './entities/sync-log.entity';
@@ -179,8 +179,8 @@ export class CrmSyncController {
 
   private assertProvider(provider: string): void {
     if (
-      provider !== CrmProvider.HUBSPOT &&
-      provider !== CrmProvider.SALESFORCE
+      provider !== String(CrmProvider.HUBSPOT) &&
+      provider !== String(CrmProvider.SALESFORCE)
     ) {
       throw new BadRequestException(`Unsupported CRM provider: ${provider}`);
     }
@@ -206,9 +206,7 @@ export class CrmSyncController {
     @Param('id') id: string,
     @Body() dto: TriggerSyncDto,
   ) {
-    const connections = await this.crmSyncService.getConnections(tenantId);
-    const conn = connections.find((c) => c.id === id);
-    if (!conn) return { error: 'Connection not found' };
+    const conn = await this.crmSyncService.getConnectionOrThrow(id, tenantId);
 
     await this.crmSyncService.enqueueSyncJob(
       conn,
@@ -224,11 +222,12 @@ export class CrmSyncController {
   @Get('connections/:id/logs')
   @ApiOperation({ summary: 'Get sync log history for a connection' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
-  getSyncLogs(
+  async getSyncLogs(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
     @Query('limit') limit?: string,
   ) {
+    await this.crmSyncService.getConnectionOrThrow(id, tenantId);
     return this.crmSyncService.getSyncLogs(
       tenantId,
       id,

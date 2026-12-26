@@ -22,7 +22,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, MoreThan } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -49,7 +49,6 @@ import { DataNormalizer } from './normalizer/data-normalizer';
 import type {
   CrmConnector,
   NormalizedContact,
-  OAuthTokens,
 } from './connectors/crm-connector.interface';
 
 // ─── Queue names ──────────────────────────────────────────────────────────────
@@ -73,7 +72,6 @@ export interface DlqJobPayload {
 }
 
 // ─── Exponential backoff delays (ms) ─────────────────────────────────────────
-const BACKOFF_DELAYS = [1000, 2000, 4000, 8000, 16000, 32000];
 const MAX_RETRIES = 6;
 
 // ─── Token encryption ─────────────────────────────────────────────────────────
@@ -392,14 +390,6 @@ export class CrmSyncService implements OnModuleInit {
     since: Date | undefined,
     log: SyncLog,
   ): Promise<void> {
-    const fieldMappings = await this.fieldMappingRepo.find({
-      where: {
-        connectionId: conn.id,
-        entityType: 'prospect' as any,
-        isActive: true,
-      },
-    });
-
     // INBOUND: fetch external contacts → upsert into Selligent prospects
     if (
       log.direction === SyncDirection.BIDIRECTIONAL ||
@@ -412,13 +402,13 @@ export class CrmSyncService implements OnModuleInit {
         limit: 200,
       });
 
-      let created = 0,
-        updated = 0,
-        failed = 0;
+      const created = 0;
+      let updated = 0;
+      let failed = 0;
 
       for (const contact of externalContacts) {
         try {
-          await this.upsertProspectFromContact(conn, contact, fieldMappings);
+          await this.upsertProspectFromContact(conn, contact);
           // Simple heuristic: if prospect exists, update; else create
           updated++;
         } catch (err) {
@@ -503,20 +493,7 @@ export class CrmSyncService implements OnModuleInit {
   private async upsertProspectFromContact(
     conn: CrmConnection,
     contact: NormalizedContact,
-    fieldMappings: FieldMapping[],
   ): Promise<void> {
-    const inboundMappings = fieldMappings
-      .filter(
-        (m) =>
-          m.direction === FieldMappingDirection.FROM_CRM ||
-          m.direction === FieldMappingDirection.BIDIRECTIONAL,
-      )
-      .map((m) => ({
-        crmField: m.crmField,
-        selligentField: m.selligentField,
-        transformExpression: m.transformExpression,
-      }));
-
     // Check if prospect exists by email or external CRM ID
     const existingRows = contact.email
       ? ((await this.dataSource.query(
@@ -703,8 +680,8 @@ export class CrmSyncService implements OnModuleInit {
     return jobs.map((j) => ({
       id: j.id,
       data: j.data,
-      failedReason: (j as any).failedReason,
-      processedOn: (j as any).processedOn,
+      failedReason: j.failedReason,
+      processedOn: j.processedOn,
     }));
   }
 
@@ -749,7 +726,7 @@ export class CrmSyncService implements OnModuleInit {
         tenantId,
         connectionId,
         provider: conn.provider,
-        entityType: m.entityType as any,
+        entityType: m.entityType as FieldMapping['entityType'],
         selligentField: m.selligentField,
         crmField: m.crmField,
         direction: m.direction ?? FieldMappingDirection.BIDIRECTIONAL,
@@ -774,7 +751,7 @@ export class CrmSyncService implements OnModuleInit {
     }
   }
 
-  private async getConnectionOrThrow(
+  async getConnectionOrThrow(
     id: string,
     tenantId: string,
   ): Promise<CrmConnection> {

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call */
 /**
  * CRM Sync end-to-end integration tests — mocked external CRM.
  *
@@ -19,13 +18,14 @@ import { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { createTestApp } from '../helpers/create-test-app';
 import { mockHubSpotConnector } from '../helpers/mocks';
+import { signOAuthState } from '../../common/utils/oauth-state';
 import { CrmProvider } from '../../modules/crm-sync/entities/crm-connection.entity';
 
 let _emailIdx = 0;
 async function registerAndLogin(
   server: any,
   suffix: string,
-): Promise<{ accessToken: string; tenantId: string }> {
+): Promise<{ accessToken: string; tenantId: string; userId: string }> {
   const idx = ++_emailIdx;
   const regRes = await request(server)
     .post('/api/v1/auth/register')
@@ -39,26 +39,35 @@ async function registerAndLogin(
   return {
     accessToken: regRes.body.data.accessToken,
     tenantId: regRes.body.data.user.tenantId,
+    userId: regRes.body.data.user.id,
   };
+}
+
+/** State signed the same way as the API does when it starts the OAuth flow. */
+function signedState(tenantId: string, userId: string): string {
+  return signOAuthState(
+    { provider: CrmProvider.HUBSPOT, tenantId, userId },
+    process.env.JWT_ACCESS_SECRET ?? '',
+  );
 }
 
 /** Perform the full OAuth callback flow and return the created connectionId. */
 async function createHubSpotConnection(
   server: any,
-  accessToken: string,
-  tenantId: string,
+  user: { accessToken: string; tenantId: string; userId: string },
   code = 'mock-auth-code',
-): Promise<string | undefined> {
-  const state = Buffer.from(
-    JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId }),
-  ).toString('base64');
+): Promise<string> {
+  await request(server)
+    .get('/api/v1/crm-sync/callback/hubspot')
+    .query({ code, state: signedState(user.tenantId, user.userId) })
+    .expect(302)
+    .expect('Location', /connected=hubspot/);
 
   const res = await request(server)
-    .get('/api/v1/crm-sync/callback/hubspot')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .query({ code, state });
-
-  return res.body.data?.id as string | undefined;
+    .get('/api/v1/crm-sync/connections')
+    .set('Authorization', `Bearer ${user.accessToken}`)
+    .expect(200);
+  return res.body.data[0].id as string;
 }
 
 describe('CRM Sync Integration', () => {
@@ -121,50 +130,49 @@ describe('CRM Sync Integration', () => {
   // ─── OAuth Callback ────────────────────────────────────────────────────────
 
   it('callback creates a HubSpot connection', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(server, 'cb');
-    const state = Buffer.from(
-      JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId }),
-    ).toString('base64');
+    const user = await registerAndLogin(server, 'cb');
+    await createHubSpotConnection(server, user);
 
     const res = await request(server)
-      .get('/api/v1/crm-sync/callback/hubspot')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .query({ code: 'mock-auth-code', state })
-      // Callback may return 200 or 201 depending on whether it creates or updates
-      .expect((res) => {
-        expect([200, 201]).toContain(res.status);
-      });
+      .get('/api/v1/crm-sync/connections')
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .expect(200);
 
-    expect(res.body.data).toHaveProperty('id');
-    expect(res.body.data.provider).toBe(CrmProvider.HUBSPOT);
-    expect(res.body.data.status).toBe('active');
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].provider).toBe(CrmProvider.HUBSPOT);
+    expect(res.body.data[0].status).toBe('active');
     expect(mockHubSpotConnector.exchangeCode).toHaveBeenCalled();
   });
 
-  it('callback returns 400 when code param is missing', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(
-      server,
-      'cbnocode',
-    );
-    const state = Buffer.from(
-      JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId }),
+  it('callback redirects with an error when code param is missing', async () => {
+    const { tenantId, userId } = await registerAndLogin(server, 'cbnocode');
+
+    await request(server)
+      .get('/api/v1/crm-sync/callback/hubspot')
+      .query({ state: signedState(tenantId, userId) })
+      .expect(302)
+      .expect('Location', /error=hubspot&reason=missing%20code/);
+  });
+
+  it('callback refuses a state that was not signed by the API', async () => {
+    const { tenantId, userId } = await registerAndLogin(server, 'cbforged');
+    const forged = Buffer.from(
+      JSON.stringify({ provider: CrmProvider.HUBSPOT, tenantId, userId }),
     ).toString('base64');
 
     await request(server)
       .get('/api/v1/crm-sync/callback/hubspot')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .query({ state })
-      .expect((res) => {
-        // Missing code should be rejected — 400 or 500 depending on guard placement
-        expect([400, 500]).toContain(res.status);
-      });
+      .query({ code: 'mock-auth-code', state: forged })
+      .expect(302)
+      .expect('Location', /error=hubspot/);
   });
 
   // ─── List Connections ──────────────────────────────────────────────────────
 
   it('lists active connections for tenant', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(server, 'list');
-    await createHubSpotConnection(server, accessToken, tenantId);
+    const user = await registerAndLogin(server, 'list');
+    const { accessToken, tenantId } = user;
+    await createHubSpotConnection(server, user);
 
     const res = await request(server)
       .get('/api/v1/crm-sync/connections')
@@ -180,7 +188,7 @@ describe('CRM Sync Integration', () => {
   it('tenant isolation — tenant B sees only their connections', async () => {
     const a = await registerAndLogin(server, 'listA');
     const b = await registerAndLogin(server, 'listB');
-    await createHubSpotConnection(server, a.accessToken, a.tenantId, 'code-a');
+    await createHubSpotConnection(server, a, 'code-a');
 
     const res = await request(server)
       .get('/api/v1/crm-sync/connections')
@@ -195,15 +203,13 @@ describe('CRM Sync Integration', () => {
   // ─── Sync Trigger ──────────────────────────────────────────────────────────
 
   it('enqueues a sync job and returns 202', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(server, 'sync');
+    const user = await registerAndLogin(server, 'sync');
+    const { accessToken } = user;
     const connectionId = await createHubSpotConnection(
       server,
-      accessToken,
-      tenantId,
+      user,
       'code-sync',
     );
-
-    if (!connectionId) return; // skip if callback failed
 
     const res = await request(server)
       .post(`/api/v1/crm-sync/connections/${connectionId}/sync`)
@@ -211,7 +217,7 @@ describe('CRM Sync Integration', () => {
       .send({ entityType: 'contact', direction: 'bidirectional' })
       .expect(202);
 
-    expect(res.body.data).toHaveProperty('jobId');
+    expect(res.body.data.connectionId).toBe(connectionId);
   });
 
   it('sync returns 404 for another tenant connection', async () => {
@@ -219,12 +225,9 @@ describe('CRM Sync Integration', () => {
     const b = await registerAndLogin(server, 'syncB');
     const connectionId = await createHubSpotConnection(
       server,
-      a.accessToken,
-      a.tenantId,
+      a,
       'code-sync-a',
     );
-
-    if (!connectionId) return;
 
     await request(server)
       .post(`/api/v1/crm-sync/connections/${connectionId}/sync`)
@@ -236,15 +239,13 @@ describe('CRM Sync Integration', () => {
   // ─── Sync Logs ─────────────────────────────────────────────────────────────
 
   it('returns sync log array for a connection', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(server, 'logs');
+    const user = await registerAndLogin(server, 'logs');
+    const { accessToken } = user;
     const connectionId = await createHubSpotConnection(
       server,
-      accessToken,
-      tenantId,
+      user,
       'code-logs',
     );
-
-    if (!connectionId) return;
 
     const res = await request(server)
       .get(`/api/v1/crm-sync/connections/${connectionId}/logs`)
@@ -259,12 +260,9 @@ describe('CRM Sync Integration', () => {
     const b = await registerAndLogin(server, 'logsB');
     const connectionId = await createHubSpotConnection(
       server,
-      a.accessToken,
-      a.tenantId,
+      a,
       'code-logs-a',
     );
-
-    if (!connectionId) return;
 
     await request(server)
       .get(`/api/v1/crm-sync/connections/${connectionId}/logs`)
@@ -275,15 +273,13 @@ describe('CRM Sync Integration', () => {
   // ─── Disconnect ────────────────────────────────────────────────────────────
 
   it('disconnect removes the CRM connection', async () => {
-    const { accessToken, tenantId } = await registerAndLogin(server, 'disc');
+    const user = await registerAndLogin(server, 'disc');
+    const { accessToken } = user;
     const connectionId = await createHubSpotConnection(
       server,
-      accessToken,
-      tenantId,
+      user,
       'code-disc',
     );
-
-    if (!connectionId) return;
 
     await request(server)
       .delete(`/api/v1/crm-sync/connections/${connectionId}`)
@@ -310,12 +306,9 @@ describe('CRM Sync Integration', () => {
     const b = await registerAndLogin(server, 'discB');
     const connectionId = await createHubSpotConnection(
       server,
-      a.accessToken,
-      a.tenantId,
+      a,
       'code-disc-a',
     );
-
-    if (!connectionId) return;
 
     await request(server)
       .delete(`/api/v1/crm-sync/connections/${connectionId}`)

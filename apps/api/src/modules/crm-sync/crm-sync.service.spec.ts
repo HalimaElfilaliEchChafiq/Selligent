@@ -212,11 +212,7 @@ describe('CrmSyncService', () => {
     });
 
     it('creates and saves the new CRM connection', async () => {
-      const result = await service.handleOAuthCallback(
-        CrmProvider.HUBSPOT,
-        'code-123',
-        state,
-      );
+      await service.handleOAuthCallback(CrmProvider.HUBSPOT, 'code-123', state);
       expect(connectionRepo.create).toHaveBeenCalled();
       expect(connectionRepo.save).toHaveBeenCalled();
     });
