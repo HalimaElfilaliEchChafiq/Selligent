@@ -1,0 +1,103 @@
+# ============================================================
+# Deploy — Production
+# Trigger: manual only (Actions → Deploy — Production → Run workflow)
+# Requires a Kubernetes cluster, the PRODUCTION_KUBECONFIG secret and a
+# "production" GitHub Environment with required reviewers.
+# ============================================================
+name: Deploy — Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image-tag:
+        description: 'Image tag to deploy (7-character commit sha, or latest)'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a production deploy
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_TAG: ${{ inputs.image-tag }}
+
+jobs:
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    environment: production # protected environment with required reviewers
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # GHCR rejects uppercase letters in image names
+      - name: Compute image names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "IMAGE_API=$REGISTRY/$owner/selligent-api" >> "$GITHUB_ENV"
+          echo "IMAGE_WEB=$REGISTRY/$owner/selligent-web" >> "$GITHUB_ENV"
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.30.0'
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.PRODUCTION_KUBECONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+
+      - name: Set up Kustomize
+        run: |
+          curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+          sudo mv kustomize /usr/local/bin/
+
+      - name: Capture current rollout state (for rollback reference)
+        run: |
+          kubectl get deployment selligent-api selligent-web \
+            -n selligent-production \
+            -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}' \
+            || echo "No existing deployment found"
+
+      - name: Update image tags in production overlay
+        working-directory: infrastructure/kubernetes/production
+        run: |
+          kustomize edit set image \
+            selligent-api=${IMAGE_API}:${IMAGE_TAG} \
+            selligent-web=${IMAGE_WEB}:${IMAGE_TAG}
+
+      - name: Apply production manifests
+        run: |
+          kustomize build infrastructure/kubernetes/production | kubectl apply -f -
+
+      - name: Wait for API rollout
+        run: |
+          kubectl rollout status deployment/selligent-api \
+            -n selligent-production \
+            --timeout=600s
+
+      - name: Wait for Web rollout
+        run: |
+          kubectl rollout status deployment/selligent-web \
+            -n selligent-production \
+            --timeout=600s
+
+      - name: Verify health after deploy
+        run: |
+          kubectl run health-check --rm -i --restart=Never \
+            --image=curlimages/curl:latest \
+            -n selligent-production \
+            -- curl -sf http://selligent-api:3001/health/ready
+
+      # ── Rollback step (runs on failure) ─────────────────
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Deploy failed — rolling back deployments..."
+          kubectl rollout undo deployment/selligent-api -n selligent-production || true
+          kubectl rollout undo deployment/selligent-web -n selligent-production || true
+          echo "Rollback triggered. Check kubectl rollout history for details."

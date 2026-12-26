@@ -1,13 +1,13 @@
 # ============================================================
 # CI — Lint, Build, Docker Image Validation
-# Triggers: push to main/develop, PRs targeting main
+# Triggers: push to main/develop/ci/**, PRs targeting main
 # NO test execution — CI validates code quality and buildability only.
 # ============================================================
 name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'ci/**']
   pull_request:
     branches: [main]
 
@@ -45,6 +45,9 @@ jobs:
       - name: Lint API
         working-directory: apps/api
         run: pnpm lint
+        env:
+          # Type-aware linting exceeds Node's default 2 GB heap
+          NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Install web dependencies
         working-directory: apps/web
