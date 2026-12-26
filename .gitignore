@@ -18,3 +18,8 @@ coverage/
 pnpm-debug.log*
 IMPLEMENTATION_GUIDE.md
 PROJECT_GUIDE.md
+
+# Local instructions for coding assistants
+CLAUDE.md
+AGENTS.md
+.claude/
