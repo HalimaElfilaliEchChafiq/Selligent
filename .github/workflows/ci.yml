@@ -85,6 +85,9 @@ jobs:
 
       - name: Build API
         run: pnpm --filter @selligent/api build
+        env:
+          # Same heap size as infrastructure/docker/api.Dockerfile
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # ── Web (self-contained workspace) ───────────────────
       - name: Install web dependencies
@@ -96,6 +99,7 @@ jobs:
         run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+          NODE_OPTIONS: --max-old-space-size=4096
 
   # ──────────────────────────────────────────────────────────
   # Job 3: Docker — build production images to validate Dockerfiles
