@@ -31,20 +31,19 @@ interface TenantProviderProps {
 
 export function TenantProvider({ children }: TenantProviderProps) {
   const [tenant, setTenant] = useState<Tenant | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
   const { isAuthenticated } = useAuthStore();
+  const isLoading = isAuthenticated && !isLoaded;
 
-  const fetchTenant = useCallback(async () => {
-    if (!isAuthenticated) return;
-    setIsLoading(true);
-    try {
-      const { data } = await apiClient.get<Tenant>('/tenants/current');
-      setTenant(data);
-    } catch {
-      // Tenant fetch failure is non-critical; auth interceptor handles 401s
-    } finally {
-      setIsLoading(false);
-    }
+  const fetchTenant = useCallback((): Promise<void> => {
+    if (!isAuthenticated) return Promise.resolve();
+    return apiClient
+      .get<Tenant>('/tenants/current')
+      .then(({ data }) => setTenant(data))
+      .catch(() => {
+        // Tenant fetch failure is non-critical; auth interceptor handles 401s
+      })
+      .finally(() => setIsLoaded(true));
   }, [isAuthenticated]);
 
   useEffect(() => {

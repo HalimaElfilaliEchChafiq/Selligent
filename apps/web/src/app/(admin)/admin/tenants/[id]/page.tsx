@@ -565,7 +565,7 @@ export default function TenantDetailPage() {
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4" style={{ color: 'var(--color-text-muted)' }} />
                 <span className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-                  Click "Login as" to impersonate a specific user
+                  Click &quot;Login as&quot; to impersonate a specific user
                 </span>
               </div>
             </div>

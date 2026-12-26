@@ -1,18 +1,15 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { type Socket } from 'socket.io-client';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createSocketClient, destroySocketClient } from '@/lib/websocket-client';
 import { useAuthStore } from '@/stores/auth.store';
 import { useNotificationStore } from '@/stores/notification.store';
 
 interface WebSocketContextValue {
-  socket: Socket | null;
   isConnected: boolean;
 }
 
 const WebSocketContext = createContext<WebSocketContextValue>({
-  socket: null,
   isConnected: false,
 });
 
@@ -25,7 +22,6 @@ interface WebSocketProviderProps {
 }
 
 export function WebSocketProvider({ children }: WebSocketProviderProps) {
-  const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const { isAuthenticated } = useAuthStore();
   const { addNotification } = useNotificationStore();
@@ -34,7 +30,6 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
     if (!isAuthenticated) return;
 
     const socket = createSocketClient('/notifications');
-    socketRef.current = socket;
 
     socket.on('connect', () => setIsConnected(true));
     socket.on('disconnect', () => setIsConnected(false));
@@ -77,9 +72,5 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
     };
   }, [isAuthenticated, addNotification]);
 
-  return (
-    <WebSocketContext.Provider value={{ socket: socketRef.current, isConnected }}>
-      {children}
-    </WebSocketContext.Provider>
-  );
+  return <WebSocketContext.Provider value={{ isConnected }}>{children}</WebSocketContext.Provider>;
 }

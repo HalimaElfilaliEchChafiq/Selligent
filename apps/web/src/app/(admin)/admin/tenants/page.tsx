@@ -417,7 +417,7 @@ export default function TenantsPage() {
           >
             <div>
               <p className="text-base font-bold" style={{ color: 'var(--color-text)' }}>
-                Suspend "{suspendTarget.name}"?
+                Suspend &quot;{suspendTarget.name}&quot;?
               </p>
               <p className="text-sm mt-1" style={{ color: 'var(--color-text-muted)' }}>
                 All users in this tenant will be blocked from logging in.

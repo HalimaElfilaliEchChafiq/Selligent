@@ -263,7 +263,7 @@ export function ImpersonationDialog({
                 />
                 <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
                   I understand this session will be permanently logged and I have a valid business
-                  reason to access this user's account.
+                  reason to access this user&apos;s account.
                 </span>
               </label>
 

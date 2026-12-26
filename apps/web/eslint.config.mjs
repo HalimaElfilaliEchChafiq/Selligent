@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Built bundle copied from packages/widget:
+    "public/widget.js",
   ]),
 ]);
 

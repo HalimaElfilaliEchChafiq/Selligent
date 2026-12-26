@@ -14,7 +14,6 @@ interface UseWebSocketOptions {
 }
 
 interface UseWebSocketReturn {
-  socket: Socket | null;
   isConnected: boolean;
   connect: () => void;
   disconnect: () => void;
@@ -62,7 +61,6 @@ export function useWebSocket({
   }, []);
 
   return {
-    socket: socketRef.current,
     isConnected,
     connect,
     disconnect,

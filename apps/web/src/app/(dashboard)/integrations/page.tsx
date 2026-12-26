@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Puzzle,
@@ -147,6 +147,26 @@ const CATEGORIES = ['all', 'crm', 'calendar', 'email', 'communication'];
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
+interface OauthNotice {
+  ok: boolean;
+  text: string;
+}
+
+const subscribeToNothing = () => () => {};
+
+/** Reads the OAuth result the API appends to the URL when it redirects back. */
+function noticeFromSearch(search: string): OauthNotice | null {
+  const params = new URLSearchParams(search);
+  const connected = params.get('connected');
+  if (connected) return { ok: true, text: `${connected} connected successfully.` };
+  const failed = params.get('error');
+  if (!failed) return null;
+  return {
+    ok: false,
+    text: `${failed} connection failed: ${params.get('reason') ?? 'unknown error'}`,
+  };
+}
+
 export default function IntegrationsPage() {
   const queryClient = useQueryClient();
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -216,29 +236,24 @@ export default function IntegrationsPage() {
   const isLoading = crmLoading || calLoading;
 
   // Result of the OAuth round trip (?connected=hubspot or ?error=hubspot&reason=…)
-  const [oauthNotice, setOauthNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const connected = params.get('connected');
-    const failed = params.get('error');
-    if (connected) setOauthNotice({ ok: true, text: `${connected} connected successfully.` });
-    else if (failed)
-      setOauthNotice({
-        ok: false,
-        text: `${failed} connection failed: ${params.get('reason') ?? 'unknown error'}`,
-      });
-  }, []);
+  const search = useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.search,
+    () => '',
+  );
+  const [startError, setStartError] = useState<OauthNotice | null>(null);
+  const oauthNotice = startError ?? noticeFromSearch(search);
 
   async function startOAuth(integration: IntegrationConfig) {
     try {
       const { data } = await apiClient.get<{ url: string }>(integration.connectUrl!);
       if (!data?.url) throw new Error('No authorisation URL returned');
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch (err) {
       const message =
         (err as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error
           ?.message ?? (err as Error).message;
-      setOauthNotice({ ok: false, text: `${integration.name}: ${message}` });
+      setStartError({ ok: false, text: `${integration.name}: ${message}` });
     }
   }
 

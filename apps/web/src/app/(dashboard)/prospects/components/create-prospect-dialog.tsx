@@ -56,8 +56,8 @@ export function CreateProspectDialog({ open, onClose, editProspect }: CreatePros
     control,
     reset,
     formState: { errors, isSubmitting },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } = useForm<ProspectFormData>({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(prospectSchema) as any,
     defaultValues: isEdit
       ? {

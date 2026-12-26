@@ -159,11 +159,7 @@ export default function MonitoringPage() {
 
   // Auto-refresh countdown
   useEffect(() => {
-    if (!autoRefresh) {
-      setCountdown(30);
-      return;
-    }
-    setCountdown(30);
+    if (!autoRefresh) return;
     const tick = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
@@ -207,7 +203,10 @@ export default function MonitoringPage() {
           {/* Auto-refresh toggle */}
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setAutoRefresh((v) => !v)}
+              onClick={() => {
+                setAutoRefresh((v) => !v);
+                setCountdown(30);
+              }}
               className="relative w-9 h-5 rounded-full transition-colors"
               style={{ background: autoRefresh ? 'var(--color-primary)' : 'var(--color-border)' }}
             >

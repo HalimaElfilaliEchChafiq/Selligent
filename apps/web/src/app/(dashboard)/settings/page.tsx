@@ -145,7 +145,7 @@ export default function SettingsPage() {
 
         {/* Content */}
         <div className="flex-1 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
-          {activeTab === 'profile' && <ProfileTab user={user} />}
+          {activeTab === 'profile' && <ProfileTab key={user?.id} user={user} />}
           {activeTab === 'password' && <PasswordTab />}
           {activeTab === 'team' && <TeamTab />}
           {activeTab === 'billing' && <BillingTab />}
@@ -159,14 +159,11 @@ export default function SettingsPage() {
 
 // ─── Profile Tab ────────────────────────────────────────────────────────────
 
+// Keyed by user id: the auth store rehydrates after the first render, and the
+// form must restart with the real name once it is ready.
 function ProfileTab({ user }: { user: User | null }) {
   const [name, setName] = useState(user?.name ?? '');
   const [saved, setSaved] = useState(false);
-
-  // The auth store rehydrates after the first render: sync once it is ready
-  useEffect(() => {
-    if (user?.name) setName(user.name);
-  }, [user?.name]);
 
   const mutation = useMutation({
     mutationFn: () => updateProfile(user?.id ?? '', name),
@@ -590,7 +587,7 @@ function ApiKeysTab() {
       {createdKey && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
           <p className="text-xs font-medium text-emerald-600 mb-1">
-            🔑 Copy your API key — it won't be shown again!
+            🔑 Copy your API key — it won&apos;t be shown again!
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 text-sm font-mono bg-[var(--color-surface-2)] px-3 py-1.5 rounded border border-[var(--color-border)] text-[var(--color-text)]">

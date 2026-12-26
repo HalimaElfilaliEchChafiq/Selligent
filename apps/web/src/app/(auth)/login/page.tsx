@@ -10,6 +10,7 @@ import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '@/lib/validators';
 import { apiClient, type ApiError } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
+import { tokenExpiresAt } from '@/lib/token-expiry';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
@@ -60,7 +61,7 @@ export default function LoginPage() {
         {
           accessToken,
           refreshToken: '', // Refresh token is set via httpOnly cookie
-          expiresAt: Date.now() + expiresIn * 1000,
+          expiresAt: tokenExpiresAt(expiresIn),
         },
       );
 

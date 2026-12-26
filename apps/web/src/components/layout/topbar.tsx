@@ -133,7 +133,7 @@ export function Topbar() {
           <DropdownMenuLabel>Notifications</DropdownMenuLabel>
           {notifications.length === 0 ? (
             <div className="px-3 py-6 text-center">
-              <p className="text-sm text-[var(--color-text-muted)]">You're all caught up 🎉</p>
+              <p className="text-sm text-[var(--color-text-muted)]">You&apos;re all caught up 🎉</p>
             </div>
           ) : (
             <>

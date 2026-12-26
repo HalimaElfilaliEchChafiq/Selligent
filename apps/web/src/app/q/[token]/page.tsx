@@ -6,7 +6,7 @@
  * The prospect can read it, download the PDF and accept it by typing their
  * full name (electronic signature).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'next/navigation';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
@@ -101,19 +101,22 @@ function unwrap<T>(body: unknown): T {
   return (b && typeof b === 'object' && 'success' in b ? b.data : body) as T;
 }
 
+const subscribeToNothing = () => () => {};
+
 export default function PublicQuotePage() {
   const { token } = useParams<{ token: string }>();
   const [quote, setQuote] = useState<PublicQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signer, setSigner] = useState('');
   const [signing, setSigning] = useState(false);
-  const [lang, setLang] = useState<'fr' | 'en'>('fr');
+  const lang = useSyncExternalStore<'fr' | 'en'>(
+    subscribeToNothing,
+    () => (navigator.language.startsWith('fr') ? 'fr' : 'en'),
+    () => 'fr',
+  );
   const t = TEXT[lang];
 
   useEffect(() => {
-    if (typeof navigator !== 'undefined' && !navigator.language.startsWith('fr')) {
-      setLang('en');
-    }
     fetch(`${API}/quotes/public/${token}`)
       .then(async (r) => {
         if (!r.ok) throw new Error('not found');
