@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth.store';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -147,6 +148,9 @@ const CATEGORIES = ['all', 'crm', 'calendar', 'email', 'communication'];
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
+/** API roles that hold the crm:manage permission. */
+const CRM_MANAGER_ROLES = ['company_admin', 'saas_admin'];
+
 interface OauthNotice {
   ok: boolean;
   text: string;
@@ -169,6 +173,8 @@ function noticeFromSearch(search: string): OauthNotice | null {
 
 export default function IntegrationsPage() {
   const queryClient = useQueryClient();
+  const role: string | undefined = useAuthStore((state) => state.user?.role);
+  const canManageCrm = !!role && CRM_MANAGER_ROLES.includes(role);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [expandedConnection, setExpandedConnection] = useState<string | null>(null);
 
@@ -320,6 +326,7 @@ export default function IntegrationsPage() {
             const connected = isConnected(integration);
             const connection = getConnection(integration);
             const crmConn = connection as CrmConnection | undefined;
+            const canManage = integration.category !== 'crm' || canManageCrm;
 
             return (
               <div
@@ -397,23 +404,29 @@ export default function IntegrationsPage() {
                           </Button>
                         </>
                       )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (!confirm(`Disconnect ${integration.name}?`)) return;
-                          if (integration.category === 'crm' && crmConn) {
-                            disconnectCrmMutation.mutate(crmConn.id);
-                          } else if (integration.category === 'calendar') {
-                            disconnectCalMutation.mutate(integration.id);
-                          }
-                        }}
-                        className="text-xs text-[var(--color-error)] ml-auto"
-                      >
-                        <Unlink className="w-3 h-3 mr-1" />
-                        Disconnect
-                      </Button>
+                      {canManage && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (!confirm(`Disconnect ${integration.name}?`)) return;
+                            if (integration.category === 'crm' && crmConn) {
+                              disconnectCrmMutation.mutate(crmConn.id);
+                            } else if (integration.category === 'calendar') {
+                              disconnectCalMutation.mutate(integration.id);
+                            }
+                          }}
+                          className="text-xs text-[var(--color-error)] ml-auto"
+                        >
+                          <Unlink className="w-3 h-3 mr-1" />
+                          Disconnect
+                        </Button>
+                      )}
                     </>
+                  ) : !canManage ? (
+                    <Badge variant="secondary" className="text-[10px]">
+                      Ask an admin to connect
+                    </Badge>
                   ) : integration.connectUrl ? (
                     <Button
                       variant="primary"

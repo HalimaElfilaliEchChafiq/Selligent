@@ -14,7 +14,13 @@ import { Reflector } from '@nestjs/core';
 import { map, Observable } from 'rxjs';
 
 /** Fields that must never leave the API, whatever entity they sit on. */
-const SENSITIVE_KEYS = new Set(['passwordHash', 'mfaSecret']);
+const SENSITIVE_KEYS = new Set([
+  'passwordHash',
+  'mfaSecret',
+  // OAuth tokens of the CRM and calendar connections
+  'accessTokenEncrypted',
+  'refreshTokenEncrypted',
+]);
 
 /**
  * Returns a copy of `value` without any SENSITIVE_KEYS, at any depth.

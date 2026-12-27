@@ -324,6 +324,47 @@ describe('CRM Sync Integration', () => {
       .expect(404);
   });
 
+  // ─── Roles and secrets ─────────────────────────────────────────────────────
+
+  it('a sales user can read connections but not manage them', async () => {
+    const user = await registerAndLogin(server, 'sales');
+    const connectionId = await createHubSpotConnection(server, user);
+    await module
+      .get(DataSource)
+      .getRepository(User)
+      .update(user.userId, { role: UserRole.COMMERCIAL });
+    const auth = `Bearer ${user.accessToken}`;
+
+    await request(server)
+      .put(`/api/v1/crm-sync/connections/${connectionId}/field-mappings`)
+      .set('Authorization', auth)
+      .send({ mappings: [] })
+      .expect(403);
+    await request(server)
+      .delete(`/api/v1/crm-sync/connections/${connectionId}`)
+      .set('Authorization', auth)
+      .expect(403);
+
+    const res = await request(server)
+      .get('/api/v1/crm-sync/connections')
+      .set('Authorization', auth)
+      .expect(200);
+    expect(res.body.data[0].status).toBe('active');
+  });
+
+  it('never returns the stored CRM tokens', async () => {
+    const user = await registerAndLogin(server, 'tokens');
+    await createHubSpotConnection(server, user);
+
+    const res = await request(server)
+      .get('/api/v1/crm-sync/connections')
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .expect(200);
+    expect(res.body.data[0]).toHaveProperty('provider');
+    expect(res.body.data[0]).not.toHaveProperty('accessTokenEncrypted');
+    expect(res.body.data[0]).not.toHaveProperty('refreshTokenEncrypted');
+  });
+
   // ─── Dead letter queue ─────────────────────────────────────────────────────
   // It holds the failed jobs of every tenant: platform admins only.
 

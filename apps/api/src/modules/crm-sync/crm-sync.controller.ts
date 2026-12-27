@@ -187,6 +187,7 @@ export class CrmSyncController {
   }
 
   @Delete('connections/:id')
+  @Permissions('crm:manage')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Disconnect a CRM provider and revoke tokens' })
   async disconnect(
@@ -238,6 +239,7 @@ export class CrmSyncController {
   // ─── Field mappings ──────────────────────────────────────────────────────
 
   @Put('connections/:id/field-mappings')
+  @Permissions('crm:manage')
   @ApiOperation({ summary: 'Update field mappings for a connection' })
   updateFieldMappings(
     @CurrentTenant() tenantId: string,

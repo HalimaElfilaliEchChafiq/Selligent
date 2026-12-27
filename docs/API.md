@@ -405,10 +405,10 @@ Processing is async — poll `GET /documents/:id` for `status: ready`.
 | GET    | `/crm-sync/connections`                    | JWT            | List CRM connections                    |
 | GET    | `/crm-sync/connect/:provider`              | JWT            | Generate OAuth URL (hubspot/salesforce) |
 | GET    | `/crm-sync/callback/:provider`             | JWT            | OAuth callback handler                  |
-| DELETE | `/crm-sync/connections/:id`                | JWT            | Disconnect and revoke                   |
+| DELETE | `/crm-sync/connections/:id`                | `crm:manage`   | Disconnect and revoke                   |
 | POST   | `/crm-sync/connections/:id/sync`           | JWT            | Trigger manual sync                     |
 | GET    | `/crm-sync/connections/:id/logs`           | JWT            | Sync log history                        |
-| PUT    | `/crm-sync/connections/:id/field-mappings` | JWT            | Update field mappings                   |
+| PUT    | `/crm-sync/connections/:id/field-mappings` | `crm:manage`   | Update field mappings                   |
 | GET    | `/crm-sync/dlq`                            | `admin:access` | List failed sync jobs (DLQ)             |
 | POST   | `/crm-sync/dlq/:jobId/replay`              | `admin:access` | Replay DLQ job                          |
 
