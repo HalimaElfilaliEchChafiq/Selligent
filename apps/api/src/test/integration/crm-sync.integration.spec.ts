@@ -11,14 +11,22 @@
  *  - POST /api/v1/crm-sync/connections/:id/sync   — manual sync job
  *  - GET  /api/v1/crm-sync/connections/:id/logs   — sync log history
  *  - DELETE /api/v1/crm-sync/connections/:id      — disconnect
+ *  - GET/POST /api/v1/crm-sync/dlq               — platform admin only
  *  - Tenant isolation                             — cross-tenant blocked
  */
 import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
+import { getQueueToken } from '@nestjs/bull';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 import { createTestApp } from '../helpers/create-test-app';
 import { mockHubSpotConnector } from '../helpers/mocks';
 import { signOAuthState } from '../../common/utils/oauth-state';
+import {
+  CRM_SYNC_DLQ,
+  CRM_SYNC_QUEUE,
+} from '../../modules/crm-sync/crm-sync.service';
+import { User, UserRole } from '../../modules/users/entities/user.entity';
 import { CrmProvider } from '../../modules/crm-sync/entities/crm-connection.entity';
 
 let _emailIdx = 0;
@@ -314,5 +322,73 @@ describe('CRM Sync Integration', () => {
       .delete(`/api/v1/crm-sync/connections/${connectionId}`)
       .set('Authorization', `Bearer ${b.accessToken}`)
       .expect(404);
+  });
+
+  // ─── Dead letter queue ─────────────────────────────────────────────────────
+  // It holds the failed jobs of every tenant: platform admins only.
+
+  describe('dead letter queue', () => {
+    const failedJob = {
+      id: 'dlq-1',
+      data: { originalJob: { tenantId: 'some-tenant' }, error: 'boom' },
+    };
+    let dlqQueue: { getJobs: jest.Mock };
+    let syncQueue: { add: jest.Mock };
+
+    beforeEach(() => {
+      dlqQueue = module.get(getQueueToken(CRM_SYNC_DLQ));
+      syncQueue = module.get(getQueueToken(CRM_SYNC_QUEUE));
+      dlqQueue.getJobs.mockResolvedValue([failedJob]);
+      syncQueue.add.mockClear();
+    });
+
+    afterEach(() => {
+      dlqQueue.getJobs.mockResolvedValue([]);
+    });
+
+    it('returns 401 when unauthenticated', async () => {
+      await request(server).get('/api/v1/crm-sync/dlq').expect(401);
+      await request(server)
+        .post('/api/v1/crm-sync/dlq/dlq-1/replay')
+        .expect(401);
+    });
+
+    it('refuses the admin of a company', async () => {
+      const { accessToken } = await registerAndLogin(server, 'dlqtenant');
+
+      await request(server)
+        .get('/api/v1/crm-sync/dlq')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(403);
+      await request(server)
+        .post('/api/v1/crm-sync/dlq/dlq-1/replay')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(403);
+
+      expect(syncQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('lets a platform admin list and replay failed jobs', async () => {
+      const { accessToken, userId } = await registerAndLogin(server, 'dlqsaas');
+      await module
+        .get(DataSource)
+        .getRepository(User)
+        .update(userId, { role: UserRole.SAAS_ADMIN });
+
+      const res = await request(server)
+        .get('/api/v1/crm-sync/dlq')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(res.body.data).toHaveLength(1);
+
+      await request(server)
+        .post('/api/v1/crm-sync/dlq/dlq-1/replay')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(202);
+      expect(syncQueue.add).toHaveBeenCalledWith(
+        failedJob.data.originalJob,
+        expect.anything(),
+      );
+    });
   });
 });

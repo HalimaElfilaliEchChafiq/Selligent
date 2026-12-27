@@ -248,8 +248,10 @@ export class CrmSyncController {
   }
 
   // ─── DLQ management ─────────────────────────────────────────────────────
+  // The queue is shared by all tenants, so only platform admins may use it.
 
   @Get('dlq')
+  @Permissions('admin:access')
   @ApiOperation({
     summary: 'List permanently failed jobs in the dead letter queue',
   })
@@ -258,6 +260,7 @@ export class CrmSyncController {
   }
 
   @Post('dlq/:jobId/replay')
+  @Permissions('admin:access')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Replay a failed DLQ job' })
   replayDlqJob(@Param('jobId') jobId: string) {
